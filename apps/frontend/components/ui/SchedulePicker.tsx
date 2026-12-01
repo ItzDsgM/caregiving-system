@@ -187,21 +187,21 @@ export function SchedulePicker({
             <button
               type="button"
               onClick={applyWeekdays}
-              className="rounded-[8px] border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 transition-colors hover:border-teal-300 hover:bg-teal-50 hover:text-teal-800 cursor-pointer"
+              className="cc-pressable rounded-[8px] border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 transition-colors hover:border-teal-300 hover:bg-teal-50 hover:text-teal-800 cursor-pointer"
             >
               Lunes a Viernes
             </button>
             <button
               type="button"
               onClick={applyAllMornings}
-              className="rounded-[8px] border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 transition-colors hover:border-teal-300 hover:bg-teal-50 hover:text-teal-800 cursor-pointer"
+              className="cc-pressable rounded-[8px] border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 transition-colors hover:border-teal-300 hover:bg-teal-50 hover:text-teal-800 cursor-pointer"
             >
               Todo Mañanas
             </button>
             <button
               type="button"
               onClick={applyWeekends}
-              className="rounded-[8px] border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 transition-colors hover:border-teal-300 hover:bg-teal-50 hover:text-teal-800 cursor-pointer"
+              className="cc-pressable rounded-[8px] border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 transition-colors hover:border-teal-300 hover:bg-teal-50 hover:text-teal-800 cursor-pointer"
             >
               Fines de semana
             </button>
@@ -210,7 +210,7 @@ export function SchedulePicker({
             <button
               type="button"
               onClick={clearAll}
-              className="inline-flex items-center gap-1 rounded-[8px] px-2 py-1 text-xs font-medium text-rose-600 transition-colors hover:bg-rose-50 cursor-pointer"
+              className="cc-pressable inline-flex items-center gap-1 rounded-[8px] px-2 py-1 text-xs font-medium text-rose-600 transition-colors hover:bg-rose-50 cursor-pointer"
             >
               <Trash2 className="h-3.5 w-3.5" aria-hidden />
               Limpiar
@@ -298,7 +298,7 @@ export function SchedulePicker({
                           aria-pressed={isActive}
                           aria-label={cellLabel}
                           onClick={() => toggleCell(day, shift)}
-                          className={`mx-auto flex ${
+                          className={`cc-pressable mx-auto flex ${
                             compact ? 'h-7 w-9' : 'h-9 w-full max-w-[48px]'
                           } items-center justify-center rounded-[8px] border text-xs font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 cursor-pointer ${
                             isActive

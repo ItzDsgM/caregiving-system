@@ -2,6 +2,7 @@ import React, { Suspense } from 'react';
 import type { Metadata } from 'next';
 import { AuthFormSkeleton } from '@/components/auth/AuthFormSkeleton';
 import { LoginForm } from '@/components/auth/LoginForm';
+import { PageTransition } from '@/components/motion';
 
 export const metadata: Metadata = {
   title: 'Iniciar sesión',
@@ -11,8 +12,10 @@ export const metadata: Metadata = {
 
 export default function LoginPage() {
   return (
-    <Suspense fallback={<AuthFormSkeleton />}>
-      <LoginForm />
-    </Suspense>
+    <PageTransition>
+      <Suspense fallback={<AuthFormSkeleton />}>
+        <LoginForm />
+      </Suspense>
+    </PageTransition>
   );
 }

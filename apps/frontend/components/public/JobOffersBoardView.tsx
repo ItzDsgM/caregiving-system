@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useId, useMemo, useState } from "react";
+import React, { ViewTransition, useCallback, useEffect, useId, useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
@@ -11,6 +11,7 @@ import {
   MapPin,
   RotateCcw,
   Search,
+  Send,
   X,
 } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/Button";
@@ -270,7 +271,18 @@ function JobOffersFilterBar({
   );
 }
 
-export function JobOffersBoardView() {
+export interface JobOffersBoardViewProps {
+  mode?: "public" | "portal";
+  basePath?: string;
+}
+
+export function JobOffersBoardView({
+  mode = "public",
+  basePath,
+}: Readonly<JobOffersBoardViewProps> = {}) {
+  const isPortal = mode === "portal";
+  const resolvedBasePath =
+    basePath ?? (isPortal ? "/caregiver/job-offers" : "/job-offers");
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -387,29 +399,49 @@ export function JobOffersBoardView() {
   }, [filters, navigateWithFilters]);
 
   return (
-    <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6 lg:px-8 lg:py-10">
+    <div
+      className={
+        isPortal
+          ? "space-y-6"
+          : "mx-auto max-w-5xl px-4 py-8 sm:px-6 lg:px-8 lg:py-10"
+      }
+    >
       {/* Header */}
       <div className="mb-6 border-b border-slate-200 pb-6">
         <p className="text-xs font-semibold uppercase tracking-wider text-teal-700">
-          Bolsa Pública de Empleo
+          {isPortal
+            ? "Bolsa de Empleo en tu Panel"
+            : "Bolsa Pública de Exploración"}
         </p>
         <div className="mt-1 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
-              Ofertas de Cuidado Disponibles
+              {isPortal ? "Ofertas Abiertas" : "Ofertas de Cuidado Disponibles"}
             </h1>
             <p className="mt-1 text-sm text-slate-600">
-              Requerimientos abiertos publicados por familias en Colombia. Revisa
-              turnos, fechas y rango presupuestal antes de postular.
+              {isPortal
+                ? "Revisa turnos, fechas y rango presupuestal y envía tu postulación directamente desde tu panel."
+                : "Explora los requerimientos publicados por familias en Colombia. Para postularte y comunicarte, ingresa desde tu panel de cuidador."}
             </p>
           </div>
-          <div className="flex items-center gap-2 rounded-[10px] border border-slate-200 bg-white px-3.5 py-2 shadow-xs">
-            <span className="font-mono tabular-nums text-lg font-bold text-slate-900">
-              {isLoading ? "—" : meta.totalItems}
-            </span>
-            <span className="text-xs font-medium text-slate-600">
-              {meta.totalItems === 1 ? "oferta abierta" : "ofertas abiertas"}
-            </span>
+          <div className="flex flex-wrap items-center gap-2.5">
+            {isPortal ? (
+              <Link
+                href="/caregiver/applications"
+                className={buttonVariants({ variant: "secondary", size: "sm" })}
+              >
+                <Send className="h-4 w-4" aria-hidden />
+                Mis postulaciones
+              </Link>
+            ) : null}
+            <div className="flex items-center gap-2 rounded-[10px] border border-slate-200 bg-white px-3.5 py-2 shadow-xs">
+              <span className="font-mono tabular-nums text-lg font-bold text-slate-900">
+                {isLoading ? "—" : meta.totalItems}
+              </span>
+              <span className="text-xs font-medium text-slate-600">
+                {meta.totalItems === 1 ? "oferta abierta" : "ofertas abiertas"}
+              </span>
+            </div>
           </div>
         </div>
       </div>
@@ -485,7 +517,7 @@ export function JobOffersBoardView() {
             {[1, 2, 3].map((n) => (
               <div
                 key={n}
-                className="h-44 animate-pulse rounded-[12px] border border-slate-200 bg-white p-6"
+                className="h-44 motion-safe:animate-pulse rounded-[12px] border border-slate-200 bg-white p-6"
               >
                 <div className="h-5 w-64 rounded bg-slate-200" />
                 <div className="mt-3 h-4 w-48 rounded bg-slate-100" />
@@ -537,14 +569,21 @@ export function JobOffersBoardView() {
                         </div>
 
                         <div>
-                          <h2 className="text-lg font-bold tracking-tight text-slate-900">
-                            <Link
-                              href={`/job-offers/${offer.id}`}
-                              className="transition-colors hover:text-teal-700"
-                            >
-                              {offer.title}
-                            </Link>
-                          </h2>
+                          <ViewTransition
+                            name={`offer-title-${offer.id}`}
+                            share="morph"
+                            default="none"
+                          >
+                            <h2 className="cc-morph-title text-lg font-bold tracking-tight text-slate-900">
+                              <Link
+                                href={`${resolvedBasePath}/${offer.id}`}
+                                transitionTypes={["nav-forward"]}
+                                className="transition-colors hover:text-teal-700"
+                              >
+                                {offer.title}
+                              </Link>
+                            </h2>
+                          </ViewTransition>
                           <p className="mt-1.5 line-clamp-2 text-sm leading-6 text-slate-600">
                             {offer.description}
                           </p>
@@ -600,14 +639,17 @@ export function JobOffersBoardView() {
                         </div>
 
                         <Link
-                          href={`/job-offers/${offer.id}`}
+                          href={`${resolvedBasePath}/${offer.id}`}
+                          transitionTypes={["nav-forward"]}
                           className={buttonVariants({
                             variant: "primary",
                             size: "md",
                             fullWidth: true,
                           })}
                         >
-                          Ver Oferta y Postular
+                          {isPortal
+                            ? "Ver Oferta y Postular"
+                            : "Ver Detalle de Oferta"}
                           <ArrowRight className="h-4 w-4" aria-hidden />
                         </Link>
                       </div>

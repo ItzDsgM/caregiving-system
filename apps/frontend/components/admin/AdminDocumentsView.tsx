@@ -1,6 +1,13 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  ViewTransition,
+} from 'react';
 import {
   AlertCircle,
   BadgeCheck,
@@ -26,12 +33,13 @@ import {
   REQUIRED_VERIFICATION_DOC_TYPES,
 } from '@/lib/constants';
 import { formatDate, formatFullName, formatRelativeTime } from '@/lib/format';
+import { moveFocusToAdjacentItem } from '@/lib/motion';
 import type { DocumentType, PendingDocumentItem } from '@/lib/types';
 
 function DocumentsQueueSkeleton() {
   return (
     <div
-      className="grid grid-cols-1 gap-4 lg:h-[calc(100dvh-9.5rem)] lg:grid-cols-12 animate-pulse"
+      className="grid grid-cols-1 gap-4 lg:h-[calc(100dvh-9.5rem)] lg:grid-cols-12 motion-safe:animate-pulse"
       aria-busy="true"
     >
       <div className="h-[420px] rounded-[12px] border border-slate-200 bg-white lg:col-span-5 lg:h-full" />
@@ -46,6 +54,8 @@ function DocumentsQueueSkeleton() {
 export function AdminDocumentsView() {
   const toast = useToast();
   const notesInputRef = useRef<HTMLTextAreaElement | null>(null);
+  const queueContainerRef = useRef<HTMLDivElement | null>(null);
+  const queueItemRefs = useRef<Map<string, HTMLDivElement>>(new Map());
 
   const [docs, setDocs] = useState<PendingDocumentItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -210,23 +220,30 @@ export function AdminDocumentsView() {
   };
 
   const removeProcessedIds = (processedIds: string[]) => {
+    if (processedIds.length === 1) {
+      const itemEl = queueItemRefs.current.get(processedIds[0]) ?? null;
+      moveFocusToAdjacentItem(itemEl, queueContainerRef.current);
+    }
+
     const processedSet = new Set(processedIds);
     const remaining = docs.filter((d) => !processedSet.has(d.id));
-    setDocs(remaining);
-    setSelectedIds((prev) => {
-      const next = new Set<string>();
-      for (const id of prev) {
-        if (!processedSet.has(id)) next.add(id);
-      }
-      return next;
+    React.startTransition(() => {
+      setDocs(remaining);
+      setSelectedIds((prev) => {
+        const next = new Set<string>();
+        for (const id of prev) {
+          if (!processedSet.has(id)) next.add(id);
+        }
+        return next;
+      });
+      setActiveDocId((prev) => {
+        if (prev && !processedSet.has(prev)) return prev;
+        return remaining[0]?.id ?? null;
+      });
+      setAdminNotes('');
+      setNotesTouched(false);
+      setNotesError(null);
     });
-    setActiveDocId((prev) => {
-      if (prev && !processedSet.has(prev)) return prev;
-      return remaining[0]?.id ?? null;
-    });
-    setAdminNotes('');
-    setNotesTouched(false);
-    setNotesError(null);
   };
 
   const handleSingleDecision = async (decision: 'APPROVED' | 'REJECTED') => {
@@ -430,7 +447,10 @@ export function AdminDocumentsView() {
             </div>
 
             {/* Queue Items */}
-            <div className="flex-1 divide-y divide-slate-100 overflow-y-auto">
+            <div
+              ref={queueContainerRef}
+              className="flex-1 divide-y divide-slate-100 overflow-y-auto"
+            >
               {filteredDocs.length === 0 ? (
                 <div className="p-6 text-center text-xs text-slate-500">
                   Ningún documento pendiente coincide con tu filtro actual.
@@ -449,14 +469,26 @@ export function AdminDocumentsView() {
                     REQUIRED_VERIFICATION_DOC_TYPES.includes(doc.documentType);
 
                   return (
-                    <div
+                    <ViewTransition
                       key={doc.id}
-                      className={`cc-virtual-item flex items-start gap-2.5 px-3.5 py-3 transition-colors ${
-                        isActive
-                          ? 'border-l-[3px] border-l-teal-600 bg-teal-50/50'
-                          : 'hover:bg-slate-50'
-                      }`}
+                      enter="cc-queue-item"
+                      exit="cc-queue-item"
+                      default="none"
                     >
+                      <div
+                        ref={(el) => {
+                          if (el) {
+                            queueItemRefs.current.set(doc.id, el);
+                          } else {
+                            queueItemRefs.current.delete(doc.id);
+                          }
+                        }}
+                        className={`cc-virtual-item flex items-start gap-2.5 px-3.5 py-3 transition-colors ${
+                          isActive
+                            ? 'border-l-[3px] border-l-teal-600 bg-teal-50/50'
+                            : 'hover:bg-slate-50'
+                        }`}
+                      >
                       <input
                         type="checkbox"
                         checked={isChecked}
@@ -499,7 +531,8 @@ export function AdminDocumentsView() {
                           ) : null}
                         </div>
                       </button>
-                    </div>
+                      </div>
+                    </ViewTransition>
                   );
                 })
               )}

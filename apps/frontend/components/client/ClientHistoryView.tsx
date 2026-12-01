@@ -416,7 +416,7 @@ export function ClientHistoryView() {
                                   <div className="min-w-0">
                                     <div className="flex flex-wrap items-center gap-2">
                                       <Link
-                                        href={`/caregivers/${item.caregiver.id}`}
+                                        href={`/client/caregivers/${item.caregiver.id}`}
                                         className="inline-flex items-center gap-1 text-sm font-semibold text-slate-900 hover:text-teal-700"
                                       >
                                         <span>{caregiverName}</span>

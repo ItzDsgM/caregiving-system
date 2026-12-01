@@ -1,6 +1,13 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  ViewTransition,
+} from 'react';
 import {
   AlertCircle,
   AlertTriangle,
@@ -144,10 +151,12 @@ export function CaregiverDocumentsView() {
 
   const fetchProfileDocs = useCallback(async () => {
     const fresh = await caregiversApi.getMe();
-    setProfile(fresh);
-    if (user) {
-      setUser({ ...user, caregiverProfile: fresh });
-    }
+    React.startTransition(() => {
+      setProfile(fresh);
+      if (user) {
+        setUser({ ...user, caregiverProfile: fresh });
+      }
+    });
     return fresh;
   }, [user, setUser]);
 
@@ -491,12 +500,12 @@ export function CaregiverDocumentsView() {
                     setIsDragging(false);
                   }}
                   onDrop={handleDrop}
-                  className={`mt-1.5 flex flex-col items-center justify-center rounded-[12px] border-2 border-dashed px-4 py-6 text-center transition-colors ${
+                  className={`mt-1.5 flex flex-col items-center justify-center rounded-[12px] border-2 border-dashed px-4 py-6 text-center transition-[background-color,border-color,transform] duration-150 ${
                     isDragging
-                      ? 'border-teal-600 bg-teal-50/70'
+                      ? 'motion-safe:scale-[1.01] border-teal-600 bg-teal-50/70'
                       : fileError
-                        ? 'border-rose-300 bg-rose-50/40'
-                        : 'border-slate-300 bg-slate-50/60 hover:border-teal-400 hover:bg-teal-50/30'
+                        ? 'scale-100 border-rose-300 bg-rose-50/40'
+                        : 'scale-100 border-slate-300 bg-slate-50/60 hover:border-teal-400 hover:bg-teal-50/30'
                   }`}
                 >
                   <span className="inline-flex h-11 w-11 items-center justify-center rounded-full bg-teal-50 text-teal-700">
@@ -636,16 +645,21 @@ export function CaregiverDocumentsView() {
                 const filename = extractDocumentLabel(doc.fileUrl);
 
                 return (
-                  <article
+                  <ViewTransition
                     key={doc.id}
-                    className={`rounded-[12px] border bg-white p-5 transition-colors ${
-                      doc.verificationStatus === 'REJECTED'
-                        ? 'border-rose-300'
-                        : doc.verificationStatus === 'APPROVED'
-                          ? 'border-emerald-200'
-                          : 'border-slate-200'
-                    }`}
+                    enter="cc-queue-item"
+                    exit="cc-queue-item"
+                    default="none"
                   >
+                    <article
+                      className={`rounded-[12px] border bg-white p-5 transition-colors ${
+                        doc.verificationStatus === 'REJECTED'
+                          ? 'border-rose-300'
+                          : doc.verificationStatus === 'APPROVED'
+                            ? 'border-emerald-200'
+                            : 'border-slate-200'
+                      }`}
+                    >
                     <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                       <div className="min-w-0 space-y-1">
                         <div className="flex flex-wrap items-center gap-2">
@@ -736,7 +750,8 @@ export function CaregiverDocumentsView() {
                         {doc.adminNotes}
                       </div>
                     ) : null}
-                  </article>
+                    </article>
+                  </ViewTransition>
                 );
               })}
             </div>

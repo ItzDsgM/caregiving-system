@@ -18,6 +18,7 @@ import {
   X,
 } from 'lucide-react';
 import { ApiError, extractErrorMessage } from '@/lib/api';
+import { playExitAnimation } from '@/lib/motion';
 
 function resolveUnknownErrorMessage(err: unknown, fallback: string): string {
   if (err instanceof ApiError) {
@@ -371,7 +372,7 @@ export function ToastRegion() {
             return (
               <div
                 key={toast.id}
-                className={`pointer-events-auto flex w-full items-start gap-3 rounded-[12px] border border-slate-200 bg-white p-4 shadow-lg ${config.accentBorder}`}
+                className={`cc-toast-item pointer-events-auto flex w-full items-start gap-3 rounded-[12px] border border-slate-200 bg-white p-4 shadow-lg ${config.accentBorder}`}
               >
                 <span
                   className={`mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full ${config.iconBg} ${config.iconColor}`}
@@ -390,7 +391,12 @@ export function ToastRegion() {
                 </div>
                 <button
                   type="button"
-                  onClick={() => dismissToast(toast.id)}
+                  onClick={async (event) => {
+                    const toastEl =
+                      event.currentTarget.closest<HTMLElement>('.cc-toast-item');
+                    await playExitAnimation(toastEl);
+                    dismissToast(toast.id);
+                  }}
                   aria-label="Cerrar notificación"
                   className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
                 >

@@ -3,6 +3,7 @@
 import React from 'react';
 import Link from 'next/link';
 import { ArrowUpRight } from 'lucide-react';
+import { AnimatedNumber } from '@/components/motion';
 
 export type KpiTone = 'teal' | 'emerald' | 'amber' | 'slate';
 
@@ -60,7 +61,7 @@ export function AdminKpiCard({
 
       <div className="mt-3">
         <p className="font-mono text-2xl font-semibold tracking-tight text-slate-900 tabular-nums sm:text-3xl">
-          {value}
+          {typeof value === 'number' ? <AnimatedNumber value={value} /> : value}
         </p>
         {subtitle ? (
           <p className="mt-1 text-xs leading-5 text-slate-600">{subtitle}</p>

@@ -1,3 +1,4 @@
+export { AuthDynamicPhrases } from './AuthDynamicPhrases';
 export { AuthFormSkeleton } from './AuthFormSkeleton';
 export { ForgotPasswordForm } from './ForgotPasswordForm';
 export { LoginForm } from './LoginForm';

@@ -199,6 +199,7 @@ export function ClientOffersView() {
         actions={
           <Link
             href="/client/offers/create"
+            transitionTypes={['nav-forward']}
             className={buttonVariants({ variant: 'primary', size: 'md' })}
           >
             <PlusCircle className="h-4 w-4" aria-hidden />
@@ -249,6 +250,7 @@ export function ClientOffersView() {
                   activeTab === 'ALL' ? (
                     <Link
                       href="/client/offers/create"
+                      transitionTypes={['nav-forward']}
                       className={buttonVariants({ variant: 'primary', size: 'md' })}
                     >
                       <PlusCircle className="h-4 w-4" aria-hidden />
@@ -301,6 +303,7 @@ export function ClientOffersView() {
                             <div className="max-w-sm">
                               <Link
                                 href={`/client/offers/${offer.id}/applications`}
+                                transitionTypes={['nav-forward']}
                                 className="font-semibold text-slate-900 transition-colors hover:text-teal-700"
                               >
                                 {offer.title}
@@ -342,6 +345,7 @@ export function ClientOffersView() {
                           >
                             <Link
                               href={`/client/offers/${offer.id}/applications`}
+                              transitionTypes={['nav-forward']}
                               className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 font-mono text-xs font-semibold tabular-nums transition-colors ${
                                 offer.applicationsCount > 0
                                   ? 'border-teal-200 bg-teal-50 text-teal-800 hover:bg-teal-100'
@@ -363,6 +367,7 @@ export function ClientOffersView() {
                             <div className="flex flex-wrap items-center justify-end gap-2">
                               <Link
                                 href={`/client/offers/${offer.id}/applications`}
+                                transitionTypes={['nav-forward']}
                                 className={buttonVariants({
                                   variant: 'secondary',
                                   size: 'sm',

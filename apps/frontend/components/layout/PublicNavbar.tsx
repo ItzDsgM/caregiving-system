@@ -123,7 +123,10 @@ export function PublicNavbar() {
   const dashboardHref = getRoleDashboardPath(user?.role);
 
   return (
-    <header className="sticky top-0 z-40 border-b border-slate-200 bg-white/95 backdrop-blur-sm">
+    <header
+      style={{ viewTransitionName: 'cc-site-header' }}
+      className="cc-sticky-nav-scroll sticky top-0 z-40 border-b border-slate-200 bg-white/95 backdrop-blur-sm"
+    >
       {isHydrated ? <ClientPathnameObserver /> : null}
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
         <Link
@@ -237,7 +240,7 @@ export function PublicNavbar() {
       {isMobileMenuOpen ? (
         <div
           id="public-mobile-menu"
-          className="border-t border-slate-200 bg-white px-4 py-4 md:hidden"
+          className="cc-expandable border-t border-slate-200 bg-white px-4 py-4 md:hidden"
         >
           <nav
             aria-label="Navegación móvil"

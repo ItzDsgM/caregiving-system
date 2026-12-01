@@ -154,6 +154,8 @@ export function ZonesBarChart({ zones }: Readonly<ZonesBarChartProps>) {
                   height={Math.max(offersHeight, zone.totalOffers > 0 ? 3 : 0)}
                   rx={3}
                   fill={isActive ? '#64748b' : '#94a3b8'}
+                  className="cc-bar-grow"
+                  style={{ '--sibling-index': index + 1 } as React.CSSProperties}
                 />
 
                 {/* Completed Services Bar */}
@@ -167,6 +169,8 @@ export function ZonesBarChart({ zones }: Readonly<ZonesBarChartProps>) {
                   )}
                   rx={3}
                   fill={isActive ? '#0f766e' : '#0d9488'}
+                  className="cc-bar-grow"
+                  style={{ '--sibling-index': index + 1 } as React.CSSProperties}
                 />
 
                 {/* Top numeric readouts on active bar */}

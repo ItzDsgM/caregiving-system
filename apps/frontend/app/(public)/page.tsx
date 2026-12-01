@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { HeroSearchPill } from "@/components/public/HeroSearchPill";
 import { LandingLiveMetrics } from "@/components/public/LandingLiveMetrics";
+import { ScrollReveal } from "@/components/motion";
 import { BadgeVerified } from "@/components/ui/BadgeVerified";
 import {
   LandingPageSkeleton,
@@ -150,6 +151,7 @@ export default function LandingPage() {
               <div className="flex flex-wrap items-center gap-x-6 gap-y-2 pt-1 text-sm text-slate-600">
                 <Link
                   href="/job-offers"
+                  transitionTypes={["nav-forward"]}
                   className="inline-flex items-center gap-1.5 font-semibold text-teal-700 transition-colors hover:text-teal-800"
                 >
                   ¿Eres cuidador? Ver ofertas abiertas
@@ -158,6 +160,7 @@ export default function LandingPage() {
                 <span className="hidden text-slate-300 sm:inline">|</span>
                 <Link
                   href="/register"
+                  transitionTypes={["nav-forward"]}
                   className="font-medium text-slate-700 underline-offset-4 hover:text-slate-900 hover:underline"
                 >
                   Crear cuenta gratuita
@@ -167,6 +170,7 @@ export default function LandingPage() {
 
             {/* Right Verification Trust Card Highlight */}
             <div className="lg:col-span-5">
+              <ScrollReveal index={1}>
               <div className="rounded-[16px] border border-slate-200 bg-[#f8fafc] p-5 shadow-sm sm:p-6">
                 <div className="rounded-[12px] border border-slate-200 bg-white p-5 shadow-xs">
                   <div className="flex items-start justify-between gap-3">
@@ -250,6 +254,7 @@ export default function LandingPage() {
                   documental en CareConnect.
                 </p>
               </div>
+              </ScrollReveal>
             </div>
           </div>
         </div>
@@ -257,6 +262,7 @@ export default function LandingPage() {
 
       {/* 2. 4-Specialty Bento Grid */}
       <section className="mx-auto max-w-7xl px-4 py-16 sm:px-6 md:py-20 lg:px-8">
+        <ScrollReveal index={0}>
         <div className="max-w-2xl">
           <p className="text-xs font-semibold uppercase tracking-wider text-teal-700">
             Especialidades de cuidado
@@ -269,13 +275,15 @@ export default function LandingPage() {
             que necesitas en casa.
           </p>
         </div>
+        </ScrollReveal>
 
         <div className="mt-8 grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-12">
-          {SPECIALTY_CARDS.map(({ specialty, badge, spanClass, Icon }) => (
+          {SPECIALTY_CARDS.map(({ specialty, badge, spanClass, Icon }, index) => (
+            <ScrollReveal key={specialty} index={index} className={spanClass}>
             <Link
-              key={specialty}
               href={`/caregivers?specialty=${specialty}`}
-              className={`group flex flex-col justify-between rounded-[12px] border border-slate-200 bg-white p-6 shadow-xs transition-all hover:border-teal-400 hover:shadow-md ${spanClass}`}
+              transitionTypes={["nav-forward"]}
+              className="group flex h-full flex-col justify-between rounded-[12px] border border-slate-200 bg-white p-6 shadow-xs transition-all hover:border-teal-400 hover:shadow-md"
             >
               <div>
                 <div className="flex items-center justify-between gap-3">
@@ -302,6 +310,7 @@ export default function LandingPage() {
                 />
               </div>
             </Link>
+            </ScrollReveal>
           ))}
         </div>
       </section>
@@ -312,6 +321,7 @@ export default function LandingPage() {
         className="scroll-mt-20 border-y border-slate-200 bg-white"
       >
         <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 md:py-20 lg:px-8">
+          <ScrollReveal index={0}>
           <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
             <div className="max-w-2xl">
               <p className="text-xs font-semibold uppercase tracking-wider text-teal-700">
@@ -327,22 +337,24 @@ export default function LandingPage() {
             </div>
             <Link
               href="/caregivers?onlyVerified=true"
+              transitionTypes={["nav-forward"]}
               className="inline-flex h-10 items-center justify-center gap-2 rounded-[8px] border border-teal-600 bg-transparent px-4 text-sm font-medium text-teal-700 transition-colors hover:bg-teal-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:ring-offset-2 focus-visible:ring-offset-white"
             >
               Ver cuidadores verificados
               <ArrowRight className="h-4 w-4" aria-hidden />
             </Link>
           </div>
+          </ScrollReveal>
 
           <div className="mt-8">
             <LandingLiveMetrics />
           </div>
 
           <div className="mt-10 grid grid-cols-1 gap-6 md:grid-cols-3">
-            {MODERATION_STEPS.map(({ step, title, description, Icon }) => (
+            {MODERATION_STEPS.map(({ step, title, description, Icon }, index) => (
+              <ScrollReveal key={step} index={index} className="h-full">
               <div
-                key={step}
-                className="rounded-[12px] border border-slate-200 bg-[#f8fafc] p-6"
+                className="h-full rounded-[12px] border border-slate-200 bg-[#f8fafc] p-6"
               >
                 <div className="flex items-center justify-between">
                   <span className="inline-flex h-10 w-10 items-center justify-center rounded-[10px] border border-teal-200 bg-white text-teal-700">
@@ -359,6 +371,7 @@ export default function LandingPage() {
                   {description}
                 </p>
               </div>
+              </ScrollReveal>
             ))}
           </div>
         </div>
@@ -366,6 +379,7 @@ export default function LandingPage() {
 
       {/* 4. 3 Recent Testimonials / Trust Cards */}
       <section className="mx-auto max-w-7xl px-4 py-16 sm:px-6 md:py-20 lg:px-8">
+        <ScrollReveal index={0}>
         <div className="max-w-2xl">
           <p className="text-xs font-semibold uppercase tracking-wider text-teal-700">
             Confianza comprobada
@@ -374,12 +388,13 @@ export default function LandingPage() {
             Experiencias de familias en nuestra red
           </h2>
         </div>
+        </ScrollReveal>
 
         <div className="mt-8 grid grid-cols-1 gap-6 md:grid-cols-3">
-          {TRUST_TESTIMONIALS.map((item) => (
+          {TRUST_TESTIMONIALS.map((item, index) => (
+            <ScrollReveal key={item.id} index={index} className="h-full">
             <article
-              key={item.id}
-              className="flex flex-col justify-between rounded-[12px] border border-slate-200 bg-white p-6 shadow-xs"
+              className="flex h-full flex-col justify-between rounded-[12px] border border-slate-200 bg-white p-6 shadow-xs"
             >
               <div>
                 <div className="flex items-center justify-between gap-2">
@@ -400,12 +415,14 @@ export default function LandingPage() {
                 <p className="text-xs text-slate-500">{item.city}, Colombia</p>
               </div>
             </article>
+            </ScrollReveal>
           ))}
         </div>
       </section>
 
       {/* 5. Final CTA Banner */}
       <section className="mx-auto max-w-7xl px-4 pb-16 sm:px-6 md:pb-24 lg:px-8">
+        <ScrollReveal index={0}>
         <div className="rounded-[16px] border border-teal-200 bg-teal-700 px-6 py-10 text-white shadow-sm sm:px-10 md:py-12">
           <div className="flex flex-col items-start justify-between gap-6 lg:flex-row lg:items-center">
             <div className="max-w-2xl">
@@ -421,6 +438,7 @@ export default function LandingPage() {
             <div className="flex flex-wrap items-center gap-3">
               <Link
                 href="/register"
+                transitionTypes={["nav-forward"]}
                 className="inline-flex h-11 items-center justify-center gap-2 rounded-[8px] bg-white px-5 text-sm font-semibold text-teal-800 shadow-xs transition-colors hover:bg-teal-50"
               >
                 Registrarme ahora
@@ -428,6 +446,7 @@ export default function LandingPage() {
               </Link>
               <Link
                 href="/caregivers"
+                transitionTypes={["nav-forward"]}
                 className="inline-flex h-11 items-center justify-center rounded-[8px] border border-teal-300 bg-teal-800/40 px-5 text-sm font-medium text-white transition-colors hover:bg-teal-800/70"
               >
                 Explorar cuidadores
@@ -435,6 +454,7 @@ export default function LandingPage() {
             </div>
           </div>
         </div>
+        </ScrollReveal>
       </section>
     </div>
     </PageSkeletonTransition>

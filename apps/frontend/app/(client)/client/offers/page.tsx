@@ -2,6 +2,7 @@ import React, { Suspense } from 'react';
 import type { Metadata } from 'next';
 import { ClientOffersView } from '@/components/client/ClientOffersView';
 import { PageLoadingSkeleton } from '@/components/client/ClientUiHelpers';
+import { PageTransition } from '@/components/motion';
 
 export const metadata: Metadata = {
   title: 'Mis Ofertas | Portal Cliente',
@@ -11,8 +12,10 @@ export const metadata: Metadata = {
 
 export default function ClientOffersPage() {
   return (
-    <Suspense fallback={<PageLoadingSkeleton cards={3} />}>
-      <ClientOffersView />
-    </Suspense>
+    <PageTransition>
+      <Suspense fallback={<PageLoadingSkeleton cards={3} />}>
+        <ClientOffersView />
+      </Suspense>
+    </PageTransition>
   );
 }

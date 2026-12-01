@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useId, useState } from "react";
+import React, { ViewTransition, useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -41,13 +41,17 @@ import {
 } from "@/lib/format";
 import type {
   DocumentType,
+  FormattedContactRequest,
   PaginationMeta,
   PublicCaregiverDetail,
   ReviewItem,
 } from "@/lib/types";
+import { StatusBadge } from "@/components/ui/StatusBadge";
 
 export interface CaregiverDetailViewProps {
   caregiverId: string;
+  mode?: "public" | "portal";
+  basePath?: string;
 }
 
 const REVIEWS_PER_PAGE = 5;
@@ -55,7 +59,12 @@ const MIN_INQUIRY_LENGTH = 15;
 
 export function CaregiverDetailView({
   caregiverId,
+  mode = "public",
+  basePath,
 }: Readonly<CaregiverDetailViewProps>) {
+  const isPortal = mode === "portal";
+  const resolvedBasePath =
+    basePath ?? (isPortal ? "/client/caregivers" : "/caregivers");
   const router = useRouter();
   const { user, isAuthenticated, isLoading: authLoading } = useAuth();
   const toast = useToast();
@@ -63,6 +72,8 @@ export function CaregiverDetailView({
   const [profile, setProfile] = useState<PublicCaregiverDetail | null>(null);
   const [isLoadingProfile, setIsLoadingProfile] = useState(true);
   const [profileError, setProfileError] = useState<string | null>(null);
+  const [existingInquiry, setExistingInquiry] =
+    useState<FormattedContactRequest | null>(null);
 
   const [reviews, setReviews] = useState<ReviewItem[]>([]);
   const [reviewsMeta, setReviewsMeta] = useState<PaginationMeta>({
@@ -83,6 +94,13 @@ export function CaregiverDetailView({
   const [inquirySentSuccess, setInquirySentSuccess] = useState(false);
 
   const messageTextareaId = useId();
+  const headingRef = useRef<HTMLHeadingElement | null>(null);
+
+  useEffect(() => {
+    if (!isLoadingProfile && profile) {
+      headingRef.current?.focus({ preventScroll: true });
+    }
+  }, [isLoadingProfile, profile]);
 
   useEffect(() => {
     return () => {
@@ -127,6 +145,35 @@ export function CaregiverDetailView({
   const caregiverUserId = profile?.userId ?? null;
 
   useEffect(() => {
+    if (!isPortal || !caregiverUserId || !isAuthenticated || user?.role !== "CLIENT") {
+      return;
+    }
+    let active = true;
+
+    async function loadExistingInquiry() {
+      try {
+        const sent = await contactRequestsApi.getSent();
+        if (!active) return;
+        const match =
+          sent.find(
+            (req) =>
+              req.caregiverId === caregiverUserId ||
+              req.participant?.id === caregiverUserId,
+          ) ?? null;
+        setExistingInquiry(match);
+      } catch {
+        // Ignore non-blocking lookup error
+      }
+    }
+
+    void loadExistingInquiry();
+
+    return () => {
+      active = false;
+    };
+  }, [isPortal, caregiverUserId, isAuthenticated, user?.role, inquirySentSuccess]);
+
+  useEffect(() => {
     if (!caregiverUserId) return;
     const targetUserId = caregiverUserId;
     let active = true;
@@ -165,9 +212,11 @@ export function CaregiverDetailView({
   const showMessageError = messageTouched && messageInvalid;
 
   const handleOpenContactFlow = () => {
-    if (authLoading) return;
+    if (!isPortal || authLoading) return;
     if (!isAuthenticated || !user) {
-      router.push(`/login?redirect=${encodeURIComponent(`/caregivers/${caregiverId}`)}`);
+      router.push(
+        `/login?redirect=${encodeURIComponent(`/client/caregivers/${caregiverId}`)}`,
+      );
       return;
     }
     if (user.role !== "CLIENT") {
@@ -217,14 +266,20 @@ export function CaregiverDetailView({
 
   if (isLoadingProfile) {
     return (
-      <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
-        <div className="h-5 w-48 animate-pulse rounded bg-slate-200" />
+      <div
+        className={
+          isPortal
+            ? "space-y-6"
+            : "mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8"
+        }
+      >
+        <div className="h-5 w-48 motion-safe:animate-pulse rounded bg-slate-200" />
         <div className="mt-6 grid grid-cols-1 gap-8 lg:grid-cols-12">
           <div className="space-y-6 lg:col-span-8">
-            <div className="h-48 animate-pulse rounded-[12px] border border-slate-200 bg-white" />
-            <div className="h-64 animate-pulse rounded-[12px] border border-slate-200 bg-white" />
+            <div className="h-48 motion-safe:animate-pulse rounded-[12px] border border-slate-200 bg-white" />
+            <div className="h-64 motion-safe:animate-pulse rounded-[12px] border border-slate-200 bg-white" />
           </div>
-          <div className="h-80 animate-pulse rounded-[12px] border border-slate-200 bg-white lg:col-span-4" />
+          <div className="h-80 motion-safe:animate-pulse rounded-[12px] border border-slate-200 bg-white lg:col-span-4" />
         </div>
       </div>
     );
@@ -232,7 +287,13 @@ export function CaregiverDetailView({
 
   if (profileError || !profile) {
     return (
-      <div className="mx-auto max-w-4xl px-4 py-12 sm:px-6 lg:px-8">
+      <div
+        className={
+          isPortal
+            ? "py-6"
+            : "mx-auto max-w-4xl px-4 py-12 sm:px-6 lg:px-8"
+        }
+      >
         <EmptyState
           title="Perfil no disponible"
           description={
@@ -241,11 +302,14 @@ export function CaregiverDetailView({
           }
           action={
             <Link
-              href="/caregivers"
+              href={resolvedBasePath}
+              transitionTypes={["nav-back"]}
               className={buttonVariants({ variant: "primary" })}
             >
               <ArrowLeft className="h-4 w-4" aria-hidden />
-              Volver al directorio
+              {isPortal
+                ? "Volver a encontrar cuidadores"
+                : "Volver al directorio"}
             </Link>
           }
         />
@@ -255,6 +319,8 @@ export function CaregiverDetailView({
 
   const maskedName = formatMaskedName(profile.firstName, profile.lastName);
   const initials = getInitials(profile.firstName, profile.lastName);
+  const isContactUnlocked =
+    isPortal && existingInquiry?.status === "ACCEPTED";
 
   const approvedDocMap = new Map(
     (profile.documents ?? []).map((doc) => [doc.documentType, doc]),
@@ -269,15 +335,33 @@ export function CaregiverDetailView({
     toNullableNumeric(profile.overnightRate) !== null;
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8 lg:py-10">
-      <div className="mb-6">
+    <div
+      className={
+        isPortal
+          ? "space-y-6"
+          : "mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8 lg:py-10"
+      }
+    >
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <Link
-          href="/caregivers"
+          href={resolvedBasePath}
+          transitionTypes={["nav-back"]}
           className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-600 transition-colors hover:text-teal-700"
         >
           <ArrowLeft className="h-4 w-4" aria-hidden />
-          Volver al directorio de cuidadores
+          {isPortal
+            ? "Volver a encontrar cuidadores"
+            : "Volver al directorio de cuidadores"}
         </Link>
+
+        {isPortal ? (
+          <Link
+            href="/client/inquiries"
+            className="text-xs font-semibold text-teal-700 hover:text-teal-800"
+          >
+            Ver mis solicitudes enviadas →
+          </Link>
+        ) : null}
       </div>
 
       {/* Asymmetric 8/4 Layout */}
@@ -288,14 +372,30 @@ export function CaregiverDetailView({
           <section className="rounded-[12px] border border-slate-200 bg-white p-6 shadow-xs sm:p-7">
             <div className="flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
               <div className="flex items-start gap-4">
-                <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-teal-50 text-xl font-bold text-teal-700 ring-1 ring-teal-200">
-                  {initials}
-                </div>
+                <ViewTransition
+                  name={`caregiver-avatar-${profile.id}`}
+                  share="morph"
+                  default="none"
+                >
+                  <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-teal-50 text-xl font-bold text-teal-700 ring-1 ring-teal-200">
+                    {initials}
+                  </div>
+                </ViewTransition>
                 <div>
                   <div className="flex flex-wrap items-center gap-2.5">
-                    <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-                      {maskedName}
-                    </h1>
+                    <ViewTransition
+                      name={`caregiver-name-${profile.id}`}
+                      share="morph"
+                      default="none"
+                    >
+                      <h1
+                        ref={headingRef}
+                        tabIndex={-1}
+                        className="cc-morph-title text-2xl font-bold tracking-tight text-slate-900 focus:outline-none"
+                      >
+                        {maskedName}
+                      </h1>
+                    </ViewTransition>
                     <BadgeVerified
                       verified={profile.isDocumentVerified}
                       size="md"
@@ -510,7 +610,7 @@ export function CaregiverDetailView({
                 {[1, 2].map((n) => (
                   <div
                     key={n}
-                    className="h-24 animate-pulse rounded-[10px] border border-slate-100 bg-slate-50"
+                    className="h-24 motion-safe:animate-pulse rounded-[10px] border border-slate-100 bg-slate-50"
                   />
                 ))}
               </div>
@@ -616,27 +716,101 @@ export function CaregiverDetailView({
               </dl>
             ) : null}
 
-            {/* Primary CTA */}
+            {/* Primary CTA: Only inside Client Portal (mode="portal") */}
             <div className="mt-5 space-y-3 border-t border-slate-100 pt-5">
-              {!authLoading && user && user.role !== "CLIENT" ? (
-                <div className="rounded-[10px] border border-amber-200 bg-amber-50 p-3.5 text-xs leading-5 text-amber-900">
+              {!isPortal ? (
+                <div className="space-y-3 rounded-[10px] border border-slate-200 bg-slate-50/80 p-4 text-xs leading-5 text-slate-600">
                   <div className="flex items-start gap-2">
                     <Info
-                      className="mt-0.5 h-4 w-4 shrink-0 text-amber-700"
+                      className="mt-0.5 h-4 w-4 shrink-0 text-teal-600"
                       aria-hidden
                     />
                     <p>
-                      Has iniciado sesión como{" "}
-                      <strong>
-                        {user.role === "CAREGIVER"
-                          ? "Cuidador Profesional"
-                          : "Administrador"}
-                      </strong>
-                      . Solo las cuentas de{" "}
-                      <strong>Familia / Cliente</strong> pueden enviar
-                      solicitudes de contacto directo.
+                      <strong className="font-semibold text-slate-800">
+                        Vista de exploración pública:
+                      </strong>{" "}
+                      la comunicación y las solicitudes de contacto directo con
+                      cuidadores se gestionan exclusivamente desde el panel de
+                      tu cuenta de Familia.
                     </p>
                   </div>
+                  {!authLoading && isAuthenticated && user?.role === "CLIENT" ? (
+                    <Link
+                      href={`/client/caregivers/${profile.id}`}
+                      className={buttonVariants({
+                        variant: "primary",
+                        size: "md",
+                        fullWidth: true,
+                      })}
+                    >
+                      Abrir en mi Panel para Contactar
+                    </Link>
+                  ) : !authLoading && !isAuthenticated ? (
+                    <div className="grid grid-cols-1 gap-2 pt-1 sm:grid-cols-2">
+                      <Link
+                        href={`/login?redirect=${encodeURIComponent(`/client/caregivers/${profile.id}`)}`}
+                        className={buttonVariants({
+                          variant: "secondary",
+                          size: "sm",
+                          fullWidth: true,
+                        })}
+                      >
+                        Iniciar sesión
+                      </Link>
+                      <Link
+                        href="/register/client"
+                        className={buttonVariants({
+                          variant: "primary",
+                          size: "sm",
+                          fullWidth: true,
+                        })}
+                      >
+                        Crear cuenta
+                      </Link>
+                    </div>
+                  ) : null}
+                </div>
+              ) : existingInquiry ? (
+                <div className="space-y-3">
+                  <div className="rounded-[10px] border border-teal-200 bg-teal-50/70 p-3.5 text-xs text-teal-950">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold">
+                        Solicitud enviada previamente
+                      </span>
+                      <StatusBadge
+                        status={existingInquiry.status}
+                        domain="contactRequest"
+                      />
+                    </div>
+                    <p className="mt-1.5 leading-5 text-teal-900/85">
+                      {existingInquiry.status === "ACCEPTED"
+                        ? "El cuidador aceptó tu solicitud. Sus datos de contacto directo están desbloqueados abajo."
+                        : existingInquiry.status === "PENDING"
+                          ? "El cuidador aún no ha respondido a tu consulta inicial."
+                          : "Esta consulta fue cerrada. Puedes enviar una nueva solicitud si tus requerimientos cambiaron."}
+                    </p>
+                    <Link
+                      href="/client/inquiries"
+                      className="mt-2 inline-flex items-center font-semibold text-teal-800 underline underline-offset-2 hover:text-teal-950"
+                    >
+                      Ver en mis solicitudes →
+                    </Link>
+                  </div>
+
+                  {existingInquiry.status === "REJECTED" ? (
+                    <Button
+                      variant="primary"
+                      size="lg"
+                      fullWidth
+                      disabled={authLoading}
+                      onClick={handleOpenContactFlow}
+                      leftIcon={
+                        <MessageSquarePlus className="h-4 w-4" aria-hidden />
+                      }
+                    >
+                      Enviar Nueva Solicitud
+                    </Button>
+                  ) : null}
                 </div>
               ) : (
                 <>
@@ -644,147 +818,157 @@ export function CaregiverDetailView({
                     variant="primary"
                     size="lg"
                     fullWidth
-                    disabled={authLoading}
+                    disabled={authLoading || inquirySentSuccess}
                     onClick={handleOpenContactFlow}
                     leftIcon={
                       <MessageSquarePlus className="h-4 w-4" aria-hidden />
                     }
                   >
-                    Solicitar Contacto Directo
+                    {inquirySentSuccess
+                      ? "Solicitud enviada"
+                      : "Solicitar Contacto Directo"}
                   </Button>
-                  {!authLoading && !isAuthenticated ? (
-                    <p className="text-center text-xs text-slate-500">
-                      Necesitas iniciar sesión como{" "}
-                      <span className="font-medium text-slate-700">
-                        Familia / Cliente
-                      </span>{" "}
-                      para enviar tu mensaje.
-                    </p>
+
+                  {inquirySentSuccess ? (
+                    <div className="rounded-[10px] border border-emerald-200 bg-emerald-50 p-3.5 text-xs text-emerald-900">
+                      <p className="font-semibold">Solicitud registrada</p>
+                      <p className="mt-0.5 leading-5 text-emerald-800">
+                        Puedes hacer seguimiento a la respuesta desde tu bandeja.
+                      </p>
+                      <Link
+                        href="/client/inquiries"
+                        className="mt-2 inline-flex items-center font-semibold text-teal-800 underline underline-offset-2 hover:text-teal-950"
+                      >
+                        Ir a mis solicitudes →
+                      </Link>
+                    </div>
                   ) : null}
                 </>
               )}
-
-              {inquirySentSuccess ? (
-                <div className="rounded-[10px] border border-emerald-200 bg-emerald-50 p-3.5 text-xs text-emerald-900">
-                  <p className="font-semibold">Solicitud registrada</p>
-                  <p className="mt-0.5 leading-5 text-emerald-800">
-                    Puedes hacer seguimiento a la respuesta desde tu bandeja.
-                  </p>
-                  <Link
-                    href="/client/inquiries"
-                    className="mt-2 inline-flex items-center font-semibold text-teal-800 underline underline-offset-2 hover:text-teal-950"
-                  >
-                    Ir a mis solicitudes →
-                  </Link>
-                </div>
-              ) : null}
             </div>
           </div>
 
           <MaskedContactBanner
-            unlocked={false}
-            firstName={profile.firstName}
-            lastName={profile.lastName}
+            unlocked={isContactUnlocked}
+            firstName={
+              isContactUnlocked
+                ? existingInquiry?.participant.firstName ?? profile.firstName
+                : profile.firstName
+            }
+            lastName={
+              isContactUnlocked
+                ? existingInquiry?.participant.lastName ?? profile.lastName
+                : profile.lastName
+            }
+            phoneNumber={
+              isContactUnlocked ? existingInquiry?.participant.phone : undefined
+            }
+            email={
+              isContactUnlocked ? existingInquiry?.participant.email : undefined
+            }
+            unlockedTitle="Contacto directo desbloqueado"
             lockedTitle="Contacto directo protegido"
-            lockedDescription="Por seguridad, el teléfono, correo y enlace de WhatsApp se desbloquean únicamente cuando el cuidador acepta tu solicitud."
+            lockedDescription="Por seguridad, el teléfono, correo y enlace de WhatsApp se desbloquean únicamente cuando el cuidador acepta tu solicitud desde tu panel."
           />
         </aside>
       </div>
 
-      {/* Contact Request Modal (CLIENT only) */}
-      <ModalDialog
-        open={isContactModalOpen}
-        onClose={() => {
-          if (!isSubmittingContact) {
-            setIsContactModalOpen(false);
-          }
-        }}
-        title={`Solicitar contacto con ${maskedName}`}
-        description="Cuéntale brevemente tus necesidades de cuidado, ciudad y horarios esperados. Tu teléfono y correo permanecerán ocultos hasta que acepte."
-        size="md"
-      >
-        <form
-          noValidate
-          onSubmit={handleSubmitContactRequest}
-          className="space-y-4"
+      {/* Contact Request Modal (Portal CLIENT only) */}
+      {isPortal ? (
+        <ModalDialog
+          open={isContactModalOpen}
+          onClose={() => {
+            if (!isSubmittingContact) {
+              setIsContactModalOpen(false);
+            }
+          }}
+          title={`Solicitar contacto con ${maskedName}`}
+          description="Cuéntale brevemente tus necesidades de cuidado, ciudad y horarios esperados. Tu teléfono y correo permanecerán ocultos hasta que acepte."
+          size="md"
         >
-          {modalError ? (
-            <div
-              role="alert"
-              className="flex items-start gap-2.5 rounded-[10px] border border-rose-200 bg-rose-50 p-3.5 text-sm text-rose-800"
-            >
-              <AlertCircle
-                className="mt-0.5 h-4 w-4 shrink-0 text-rose-600"
-                aria-hidden
+          <form
+            noValidate
+            onSubmit={handleSubmitContactRequest}
+            className="space-y-4"
+          >
+            {modalError ? (
+              <div
+                role="alert"
+                className="flex items-start gap-2.5 rounded-[10px] border border-rose-200 bg-rose-50 p-3.5 text-sm text-rose-800"
+              >
+                <AlertCircle
+                  className="mt-0.5 h-4 w-4 shrink-0 text-rose-600"
+                  aria-hidden
+                />
+                <span>{modalError}</span>
+              </div>
+            ) : null}
+
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between">
+                <label
+                  htmlFor={messageTextareaId}
+                  className="text-sm font-medium text-slate-800"
+                >
+                  Mensaje inicial para el cuidador
+                </label>
+                <span
+                  className={`font-mono tabular-nums text-xs ${
+                    trimmedMessage.length >= MIN_INQUIRY_LENGTH
+                      ? "text-emerald-700"
+                      : "text-slate-500"
+                  }`}
+                >
+                  {trimmedMessage.length}/{MIN_INQUIRY_LENGTH} mín.
+                </span>
+              </div>
+              <textarea
+                id={messageTextareaId}
+                rows={5}
+                required
+                minLength={MIN_INQUIRY_LENGTH}
+                value={initialMessage}
+                onChange={(e) => setInitialMessage(e.target.value)}
+                onBlur={() => setMessageTouched(true)}
+                aria-invalid={showMessageError ? true : undefined}
+                placeholder="Ej. Hola, buscamos apoyo para el cuidado de mi madre en Bogotá de lunes a viernes en las tardes. ¿Tendrías disponibilidad para conversar esta semana?"
+                className="w-full rounded-[8px] border border-slate-300 bg-white px-3 py-2.5 text-sm leading-6 text-slate-900 placeholder:text-slate-400 focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/20"
               />
-              <span>{modalError}</span>
+              {showMessageError ? (
+                <p role="alert" className="text-xs font-medium text-rose-600">
+                  Escribe al menos {MIN_INQUIRY_LENGTH} caracteres para describir
+                  tu solicitud.
+                </p>
+              ) : (
+                <p className="text-xs text-slate-500">
+                  Mínimo {MIN_INQUIRY_LENGTH} caracteres. No incluyas datos
+                  bancarios en este primer mensaje.
+                </p>
+              )}
             </div>
-          ) : null}
 
-          <div className="space-y-1.5">
-            <div className="flex items-center justify-between">
-              <label
-                htmlFor={messageTextareaId}
-                className="text-sm font-medium text-slate-800"
+            <div className="flex flex-wrap items-center justify-end gap-2.5 border-t border-slate-200 pt-4">
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={isSubmittingContact}
+                onClick={() => setIsContactModalOpen(false)}
               >
-                Mensaje inicial para el cuidador
-              </label>
-              <span
-                className={`font-mono tabular-nums text-xs ${
-                  trimmedMessage.length >= MIN_INQUIRY_LENGTH
-                    ? "text-emerald-700"
-                    : "text-slate-500"
-                }`}
+                Cancelar
+              </Button>
+              <Button
+                type="submit"
+                variant="primary"
+                loading={isSubmittingContact}
+                loadingText="Enviando..."
+                leftIcon={<Send className="h-4 w-4" aria-hidden />}
               >
-                {trimmedMessage.length}/{MIN_INQUIRY_LENGTH} mín.
-              </span>
+                Enviar solicitud
+              </Button>
             </div>
-            <textarea
-              id={messageTextareaId}
-              rows={5}
-              required
-              minLength={MIN_INQUIRY_LENGTH}
-              value={initialMessage}
-              onChange={(e) => setInitialMessage(e.target.value)}
-              onBlur={() => setMessageTouched(true)}
-              aria-invalid={showMessageError ? true : undefined}
-              placeholder="Ej. Hola, buscamos apoyo para el cuidado de mi madre en Bogotá de lunes a viernes en las tardes. ¿Tendrías disponibilidad para conversar esta semana?"
-              className="w-full rounded-[8px] border border-slate-300 bg-white px-3 py-2.5 text-sm leading-6 text-slate-900 placeholder:text-slate-400 focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/20"
-            />
-            {showMessageError ? (
-              <p role="alert" className="text-xs font-medium text-rose-600">
-                Escribe al menos {MIN_INQUIRY_LENGTH} caracteres para describir
-                tu solicitud.
-              </p>
-            ) : (
-              <p className="text-xs text-slate-500">
-                Mínimo {MIN_INQUIRY_LENGTH} caracteres. No incluyas datos
-                bancarios en este primer mensaje.
-              </p>
-            )}
-          </div>
-
-          <div className="flex flex-wrap items-center justify-end gap-2.5 border-t border-slate-200 pt-4">
-            <Button
-              type="button"
-              variant="secondary"
-              disabled={isSubmittingContact}
-              onClick={() => setIsContactModalOpen(false)}
-            >
-              Cancelar
-            </Button>
-            <Button
-              type="submit"
-              variant="primary"
-              loading={isSubmittingContact}
-              loadingText="Enviando..."
-              leftIcon={<Send className="h-4 w-4" aria-hidden />}
-            >
-              Enviar solicitud
-            </Button>
-          </div>
-        </form>
-      </ModalDialog>
+          </form>
+        </ModalDialog>
+      ) : null}
     </div>
   );
 }

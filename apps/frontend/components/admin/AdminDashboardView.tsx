@@ -38,7 +38,7 @@ interface DashboardSnapshot {
 
 function DashboardSkeleton() {
   return (
-    <div className="space-y-5 animate-pulse" aria-busy="true">
+    <div className="space-y-5 motion-safe:animate-pulse" aria-busy="true">
       <div className="h-16 rounded-[12px] border border-slate-200 bg-white" />
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {Array.from({ length: 4 }).map((_, i) => (

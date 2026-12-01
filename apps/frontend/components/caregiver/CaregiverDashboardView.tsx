@@ -17,6 +17,7 @@ import {
   UserCog,
 } from 'lucide-react';
 import { BadgeVerified } from '@/components/ui/BadgeVerified';
+import { AnimatedNumber } from '@/components/motion';
 import { Button, buttonVariants } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { RatingStars } from '@/components/ui/RatingStars';
@@ -226,7 +227,7 @@ export function CaregiverDashboardView() {
             Editar perfil
           </Link>
           <Link
-            href="/job-offers"
+            href="/caregiver/job-offers"
             className={buttonVariants({ variant: 'primary', size: 'md' })}
           >
             <Search className="h-4 w-4" aria-hidden />
@@ -457,7 +458,7 @@ export function CaregiverDashboardView() {
                     : 'text-slate-900'
                 }`}
               >
-                {pendingInquiries.length}
+                <AnimatedNumber value={pendingInquiries.length} />
               </span>
               <span className="text-sm text-slate-600">por responder</span>
             </div>
@@ -486,7 +487,7 @@ export function CaregiverDashboardView() {
             </div>
             <div className="mt-3 flex items-baseline gap-2.5">
               <span className="font-mono text-3xl font-bold tracking-tight text-slate-900 tabular-nums">
-                {activeApplicationsCount}
+                <AnimatedNumber value={activeApplicationsCount} />
               </span>
               <span className="text-sm text-slate-600">
                 en curso o aceptadas
@@ -547,7 +548,7 @@ export function CaregiverDashboardView() {
                 description="Cuando una familia solicite contactarte desde el catálogo, aparecerá aquí para que puedas aceptarla o rechazarla."
                 action={
                   <Link
-                    href="/job-offers"
+                    href="/caregiver/job-offers"
                     className={buttonVariants({
                       variant: 'outline',
                       size: 'sm',
@@ -704,7 +705,7 @@ export function CaregiverDashboardView() {
               Actualizar Disponibilidad
             </Link>
             <Link
-              href="/job-offers"
+              href="/caregiver/job-offers"
               className={buttonVariants({
                 variant: 'primary',
                 fullWidth: true,

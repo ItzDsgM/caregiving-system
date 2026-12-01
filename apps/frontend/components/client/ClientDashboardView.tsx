@@ -20,6 +20,7 @@ import {
   jobOffersApi,
 } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
+import { AnimatedNumber } from '@/components/motion';
 import { CARE_SPECIALTY_LABELS } from '@/lib/constants';
 import {
   formatCOP,
@@ -232,11 +233,11 @@ export function ClientDashboardView() {
 
           <div className="flex shrink-0 flex-wrap items-center gap-3">
             <Link
-              href="/caregivers"
+              href="/client/caregivers"
               className={buttonVariants({ variant: 'secondary', size: 'md' })}
             >
               <Search className="h-4 w-4" aria-hidden />
-              Explorar Cuidadores
+              Encontrar Cuidadores
             </Link>
             <Link
               href="/client/offers/create"
@@ -279,7 +280,7 @@ export function ClientDashboardView() {
                 </span>
               </div>
               <p className="mt-3 font-mono text-3xl font-bold tracking-tight text-slate-900 tabular-nums">
-                {derived.activeOffersCount}
+                <AnimatedNumber value={derived.activeOffersCount} />
               </p>
               <Link
                 href="/client/offers?status=OPEN"
@@ -325,7 +326,7 @@ export function ClientDashboardView() {
                     : 'text-slate-900'
                 }`}
               >
-                {derived.pendingApplicationsCount}
+                <AnimatedNumber value={derived.pendingApplicationsCount} />
               </p>
               <Link
                 href={derived.pendingAppsHref}
@@ -351,7 +352,7 @@ export function ClientDashboardView() {
                 </span>
               </div>
               <p className="mt-3 font-mono text-3xl font-bold tracking-tight text-slate-900 tabular-nums">
-                {derived.pendingInquiriesCount}
+                <AnimatedNumber value={derived.pendingInquiriesCount} />
               </p>
               <Link
                 href="/client/inquiries?status=PENDING"
@@ -373,7 +374,7 @@ export function ClientDashboardView() {
                 </span>
               </div>
               <p className="mt-3 font-mono text-3xl font-bold tracking-tight text-slate-900 tabular-nums">
-                {derived.ongoingCount}
+                <AnimatedNumber value={derived.ongoingCount} />
               </p>
               <Link
                 href="/client/history?status=ONGOING"
@@ -422,10 +423,10 @@ export function ClientDashboardView() {
                           Publicar Nueva Oferta
                         </Link>
                         <Link
-                          href="/caregivers"
+                          href="/client/caregivers"
                           className={buttonVariants({ variant: 'secondary', size: 'sm' })}
                         >
-                          Explorar Cuidadores
+                          Encontrar Cuidadores
                         </Link>
                       </>
                     }

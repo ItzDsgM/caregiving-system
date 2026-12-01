@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useId, useLayoutEffect, useRef } from 'react';
+import React, { useId, useLayoutEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
+import { closeTopLayer } from '@/lib/motion';
 
 export type ModalSize = 'sm' | 'md' | 'lg' | 'xl';
 
@@ -50,6 +51,15 @@ export function ModalDialog({
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   const titleId = useId();
   const descriptionId = useId();
+  const [prevOpen, setPrevOpen] = useState(open);
+  const [isClosing, setIsClosing] = useState(false);
+
+  if (open !== prevOpen) {
+    setPrevOpen(open);
+    setIsClosing(!open);
+  }
+
+  const shouldRenderContent = open || isClosing;
 
   useLayoutEffect(() => {
     const dialog = dialogRef.current;
@@ -57,7 +67,10 @@ export function ModalDialog({
       return;
     }
 
+    let cancelled = false;
+
     if (open) {
+      dialog.removeAttribute('data-closing');
       if (!dialog.open) {
         dialog.showModal();
         notifyDialogChange();
@@ -66,17 +79,28 @@ export function ModalDialog({
         }
       }
     } else if (dialog.open) {
-      dialog.close();
-      notifyDialogChange();
+      closeTopLayer(dialog).then(() => {
+        notifyDialogChange();
+        if (!cancelled) {
+          setIsClosing(false);
+        }
+      });
     }
 
     return () => {
-      if (dialog.open) {
+      cancelled = true;
+    };
+  }, [open, initialFocusRef]);
+
+  useLayoutEffect(() => {
+    const dialog = dialogRef.current;
+    return () => {
+      if (dialog?.open) {
         dialog.close();
         notifyDialogChange();
       }
     };
-  }, [open, initialFocusRef]);
+  }, []);
 
   const handleCancel = (event: React.SyntheticEvent<HTMLDialogElement>) => {
     event.preventDefault();
@@ -134,10 +158,10 @@ export function ModalDialog({
         </div>
 
         <div className="flex-1 overflow-y-auto px-6 py-5">
-          {open ? children : null}
+          {shouldRenderContent ? children : null}
         </div>
 
-        {open && footer ? (
+        {shouldRenderContent && footer ? (
           <div className="flex flex-wrap items-center justify-end gap-3 border-t border-slate-200 bg-slate-50/70 px-6 py-4">
             {footer}
           </div>

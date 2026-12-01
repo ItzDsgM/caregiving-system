@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { startTransition, useEffect, useState } from "react";
 import { Briefcase, Lock, ShieldCheck, Users } from "lucide-react";
+import { AnimatedNumber, ScrollReveal } from "@/components/motion";
 import { caregiversApi, jobOffersApi } from "@/lib/api";
 
 interface LiveMetricsState {
@@ -37,13 +38,15 @@ export function LandingLiveMetrics() {
           ? offersRes.value.meta.totalItems
           : null;
 
-      setMetrics({
-        status:
-          caregiversCount !== null || jobOffersCount !== null
-            ? "ready"
-            : "offline",
-        caregiversCount,
-        jobOffersCount,
+      startTransition(() => {
+        setMetrics({
+          status:
+            caregiversCount !== null || jobOffersCount !== null
+              ? "ready"
+              : "offline",
+          caregiversCount,
+          jobOffersCount,
+        });
       });
     }
 
@@ -58,7 +61,8 @@ export function LandingLiveMetrics() {
 
   return (
     <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-      <div className="rounded-[12px] border border-slate-200 bg-white p-5 shadow-xs">
+      <ScrollReveal index={0} className="h-full">
+      <div className="h-full rounded-[12px] border border-slate-200 bg-white p-5 shadow-xs">
         <div className="flex items-center justify-between gap-2">
           <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">
             Cuidadores activos
@@ -67,10 +71,14 @@ export function LandingLiveMetrics() {
         </div>
         <div className="mt-3">
           {isLoading ? (
-            <div className="h-8 w-20 animate-pulse rounded bg-slate-200" />
+            <div className="h-8 w-20 motion-safe:animate-pulse rounded bg-slate-200" />
           ) : (
             <p className="font-mono tabular-nums text-3xl font-bold tracking-tight text-slate-900">
-              {metrics.caregiversCount !== null ? metrics.caregiversCount : "—"}
+              {metrics.caregiversCount !== null ? (
+                <AnimatedNumber value={metrics.caregiversCount} />
+              ) : (
+                "—"
+              )}
             </p>
           )}
           <p className="mt-1 text-xs text-slate-600">
@@ -80,8 +88,10 @@ export function LandingLiveMetrics() {
           </p>
         </div>
       </div>
+      </ScrollReveal>
 
-      <div className="rounded-[12px] border border-slate-200 bg-white p-5 shadow-xs">
+      <ScrollReveal index={1} className="h-full">
+      <div className="h-full rounded-[12px] border border-slate-200 bg-white p-5 shadow-xs">
         <div className="flex items-center justify-between gap-2">
           <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">
             Ofertas abiertas
@@ -90,10 +100,14 @@ export function LandingLiveMetrics() {
         </div>
         <div className="mt-3">
           {isLoading ? (
-            <div className="h-8 w-20 animate-pulse rounded bg-slate-200" />
+            <div className="h-8 w-20 motion-safe:animate-pulse rounded bg-slate-200" />
           ) : (
             <p className="font-mono tabular-nums text-3xl font-bold tracking-tight text-slate-900">
-              {metrics.jobOffersCount !== null ? metrics.jobOffersCount : "—"}
+              {metrics.jobOffersCount !== null ? (
+                <AnimatedNumber value={metrics.jobOffersCount} />
+              ) : (
+                "—"
+              )}
             </p>
           )}
           <p className="mt-1 text-xs text-slate-600">
@@ -103,8 +117,10 @@ export function LandingLiveMetrics() {
           </p>
         </div>
       </div>
+      </ScrollReveal>
 
-      <div className="rounded-[12px] border border-slate-200 bg-white p-5 shadow-xs">
+      <ScrollReveal index={2} className="h-full">
+      <div className="h-full rounded-[12px] border border-slate-200 bg-white p-5 shadow-xs">
         <div className="flex items-center justify-between gap-2">
           <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">
             Filtros de identidad
@@ -120,8 +136,10 @@ export function LandingLiveMetrics() {
           </p>
         </div>
       </div>
+      </ScrollReveal>
 
-      <div className="rounded-[12px] border border-slate-200 bg-white p-5 shadow-xs">
+      <ScrollReveal index={3} className="h-full">
+      <div className="h-full rounded-[12px] border border-slate-200 bg-white p-5 shadow-xs">
         <div className="flex items-center justify-between gap-2">
           <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">
             Privacidad de contacto
@@ -137,6 +155,7 @@ export function LandingLiveMetrics() {
           </p>
         </div>
       </div>
+      </ScrollReveal>
     </div>
   );
 }

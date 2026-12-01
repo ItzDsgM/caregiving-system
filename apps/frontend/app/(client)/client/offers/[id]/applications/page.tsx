@@ -2,6 +2,7 @@ import React, { Suspense } from 'react';
 import type { Metadata } from 'next';
 import { PageLoadingSkeleton } from '@/components/client/ClientUiHelpers';
 import { OfferApplicationsView } from '@/components/client/OfferApplicationsView';
+import { PageTransition } from '@/components/motion';
 
 export const metadata: Metadata = {
   title: 'Postulantes de Oferta | Portal Cliente',
@@ -24,8 +25,10 @@ export default function OfferApplicationsPage({
   params: Promise<{ id: string }>;
 }) {
   return (
-    <Suspense fallback={<PageLoadingSkeleton cards={3} />}>
-      <OfferApplicationsLoader params={params} />
-    </Suspense>
+    <PageTransition>
+      <Suspense fallback={<PageLoadingSkeleton cards={3} />}>
+        <OfferApplicationsLoader params={params} />
+      </Suspense>
+    </PageTransition>
   );
 }

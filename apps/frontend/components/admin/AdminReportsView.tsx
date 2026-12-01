@@ -41,7 +41,7 @@ function getCategoryDisplayName(cat: ModalityCategoryReport): string {
 
 function ReportsSkeleton() {
   return (
-    <div className="space-y-5 animate-pulse" aria-busy="true">
+    <div className="space-y-5 motion-safe:animate-pulse" aria-busy="true">
       <div className="h-20 rounded-[12px] border border-slate-200 bg-white" />
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
         <div className="h-72 rounded-[12px] border border-slate-200 bg-white lg:col-span-6" />

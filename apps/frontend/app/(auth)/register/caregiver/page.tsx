@@ -3,6 +3,7 @@ import type { Metadata } from 'next';
 import { AuthFormSkeleton } from '@/components/auth/AuthFormSkeleton';
 import { RegisterForm } from '@/components/auth/RegisterForm';
 import { PageSkeletonTransition } from '@/components/ui/PageSkeletons';
+import { PageTransition } from '@/components/motion';
 
 export const metadata: Metadata = {
   title: 'Registro Cuidador Profesional',
@@ -12,10 +13,12 @@ export const metadata: Metadata = {
 
 export default function RegisterCaregiverPage() {
   return (
-    <Suspense fallback={<AuthFormSkeleton />}>
-      <PageSkeletonTransition skeleton={<AuthFormSkeleton />}>
-        <RegisterForm role="CAREGIVER" />
-      </PageSkeletonTransition>
-    </Suspense>
+    <PageTransition>
+      <Suspense fallback={<AuthFormSkeleton />}>
+        <PageSkeletonTransition skeleton={<AuthFormSkeleton />}>
+          <RegisterForm role="CAREGIVER" />
+        </PageSkeletonTransition>
+      </Suspense>
+    </PageTransition>
   );
 }

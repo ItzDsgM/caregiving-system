@@ -62,7 +62,7 @@ const SOURCE_LABELS: Record<TrackedAdminUserRecord['source'], string> = {
 
 function UsersSkeleton() {
   return (
-    <div className="space-y-4 animate-pulse" aria-busy="true">
+    <div className="space-y-4 motion-safe:animate-pulse" aria-busy="true">
       <div className="h-20 rounded-[12px] border border-slate-200 bg-white" />
       <div className="h-24 rounded-[12px] border border-slate-200 bg-white" />
       <div className="h-72 rounded-[12px] border border-slate-200 bg-white" />

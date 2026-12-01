@@ -98,7 +98,7 @@ export function LoginForm() {
         const nextUrl = safeRedirect
           ? `/login/2fa?redirect=${encodeURIComponent(safeRedirect)}`
           : '/login/2fa';
-        router.push(nextUrl);
+        router.push(nextUrl, { transitionTypes: ['nav-forward'] });
         return;
       }
 
@@ -244,6 +244,7 @@ export function LoginForm() {
           labelRight={
             <Link
               href="/forgot-password"
+              transitionTypes={['nav-forward']}
               className="text-xs font-medium text-teal-700 hover:underline"
             >
               ¿Olvidaste tu contraseña?
@@ -278,6 +279,7 @@ export function LoginForm() {
         ¿No tienes cuenta en CareConnect?{' '}
         <Link
           href="/register"
+          transitionTypes={['nav-forward']}
           className="font-semibold text-teal-700 hover:underline"
         >
           Crear una cuenta

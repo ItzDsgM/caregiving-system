@@ -1,15 +1,17 @@
 "use client";
 
 import React, { useCallback, useEffect, useId, useMemo, useState } from "react";
+import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   AlertCircle,
   Filter,
+  MessageSquare,
   RotateCcw,
   SlidersHorizontal,
   X,
 } from "lucide-react";
-import { Button } from "@/components/ui/Button";
+import { Button, buttonVariants } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ModalDialog } from "@/components/ui/ModalDialog";
 import { Pagination } from "@/components/ui/Pagination";
@@ -411,7 +413,18 @@ function CaregiverFilterForm({
   );
 }
 
-export function CaregiversDirectoryView() {
+export interface CaregiversDirectoryViewProps {
+  mode?: "public" | "portal";
+  basePath?: string;
+}
+
+export function CaregiversDirectoryView({
+  mode = "public",
+  basePath,
+}: Readonly<CaregiversDirectoryViewProps> = {}) {
+  const isPortal = mode === "portal";
+  const resolvedBasePath =
+    basePath ?? (isPortal ? "/client/caregivers" : "/caregivers");
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -562,71 +575,92 @@ export function CaregiversDirectoryView() {
   const activeFilterCount = activeChips.length;
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8 lg:py-10">
+    <div
+      className={
+        isPortal
+          ? "space-y-6"
+          : "mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8 lg:py-10"
+      }
+    >
       {/* Page Title */}
-      <div className="mb-6 flex flex-col gap-2 border-b border-slate-200 pb-6 sm:flex-row sm:items-end sm:justify-between">
+      <div className="mb-6 flex flex-col gap-3 border-b border-slate-200 pb-6 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="text-xs font-semibold uppercase tracking-wider text-teal-700">
-            Catálogo Público CareConnect
+            {isPortal
+              ? "Directorio en tu Panel"
+              : "Catálogo Público de Exploración"}
           </p>
           <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
-            Directorio de Cuidadores
+            {isPortal ? "Encontrar Cuidadores" : "Directorio de Cuidadores"}
           </h1>
           <p className="mt-1 text-sm text-slate-600">
-            Explora perfiles por ciudad, especialidad, tarifa y verificación
-            documental.
+            {isPortal
+              ? "Explora perfiles verificados, revisa tarifas y solicita contacto directo sin salir de tu panel."
+              : "Explora perfiles por ciudad, especialidad, tarifa y verificación documental. Para comunicarte con un cuidador, ingresa desde tu panel de familia."}
           </p>
         </div>
 
-        {/* Mobile/Tablet Quick Filter Bar */}
-        <div className="flex flex-wrap items-center gap-2 lg:hidden">
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => setIsMobileFilterOpen(true)}
-            leftIcon={<SlidersHorizontal className="h-4 w-4" aria-hidden />}
-          >
-            <span>Filtros</span>
-            {activeFilterCount > 0 ? (
-              <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-teal-600 px-1.5 font-mono tabular-nums text-[11px] font-semibold text-white">
-                {activeFilterCount}
-              </span>
-            ) : null}
-          </Button>
-          <button
-            type="button"
-            onClick={() =>
-              navigateWithFilters({
-                ...filters,
-                onlyVerified: !filters.onlyVerified,
-                page: 1,
-              })
-            }
-            className={`inline-flex h-8 items-center rounded-full border px-3 text-xs font-medium transition-colors cursor-pointer ${
-              filters.onlyVerified
-                ? "border-teal-600 bg-teal-50 text-teal-800"
-                : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
-            }`}
-          >
-            Solo verificados
-          </button>
-          <button
-            type="button"
-            onClick={() =>
-              navigateWithFilters({
-                ...filters,
-                minRating: filters.minRating === "4" ? "" : "4",
-                page: 1,
-              })
-            }
-            className={`inline-flex h-8 items-center rounded-full border px-3 text-xs font-medium transition-colors cursor-pointer ${
-              filters.minRating === "4"
-                ? "border-teal-600 bg-teal-50 text-teal-800"
-                : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
-            }`}
-          >
-            4+ ★
-          </button>
+        <div className="flex flex-wrap items-center gap-2">
+          {isPortal ? (
+            <Link
+              href="/client/inquiries"
+              className={buttonVariants({ variant: "secondary", size: "sm" })}
+            >
+              <MessageSquare className="h-4 w-4" aria-hidden />
+              Mis solicitudes enviadas
+            </Link>
+          ) : null}
+
+          {/* Mobile/Tablet Quick Filter Bar */}
+          <div className="flex flex-wrap items-center gap-2 lg:hidden">
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => setIsMobileFilterOpen(true)}
+              leftIcon={<SlidersHorizontal className="h-4 w-4" aria-hidden />}
+            >
+              <span>Filtros</span>
+              {activeFilterCount > 0 ? (
+                <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-teal-600 px-1.5 font-mono tabular-nums text-[11px] font-semibold text-white">
+                  {activeFilterCount}
+                </span>
+              ) : null}
+            </Button>
+            <button
+              type="button"
+              onClick={() =>
+                navigateWithFilters({
+                  ...filters,
+                  onlyVerified: !filters.onlyVerified,
+                  page: 1,
+                })
+              }
+              className={`inline-flex h-8 items-center rounded-full border px-3 text-xs font-medium transition-colors cursor-pointer ${
+                filters.onlyVerified
+                  ? "border-teal-600 bg-teal-50 text-teal-800"
+                  : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+              }`}
+            >
+              Solo verificados
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                navigateWithFilters({
+                  ...filters,
+                  minRating: filters.minRating === "4" ? "" : "4",
+                  page: 1,
+                })
+              }
+              className={`inline-flex h-8 items-center rounded-full border px-3 text-xs font-medium transition-colors cursor-pointer ${
+                filters.minRating === "4"
+                  ? "border-teal-600 bg-teal-50 text-teal-800"
+                  : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+              }`}
+            >
+              4+ ★
+            </button>
+          </div>
         </div>
       </div>
 
@@ -753,7 +787,7 @@ export function CaregiversDirectoryView() {
               {Array.from({ length: 6 }).map((_, index) => (
                 <div
                   key={index}
-                  className="h-72 animate-pulse rounded-[12px] border border-slate-200 bg-white p-5"
+                  className="h-72 motion-safe:animate-pulse rounded-[12px] border border-slate-200 bg-white p-5"
                 >
                   <div className="flex items-center gap-3">
                     <div className="h-11 w-11 rounded-full bg-slate-200" />
@@ -786,7 +820,14 @@ export function CaregiversDirectoryView() {
             <>
               <div className="cc-subgrid-grid">
                 {items.map((caregiver) => (
-                  <CaregiverCard key={caregiver.id} caregiver={caregiver} />
+                  <CaregiverCard
+                    key={caregiver.id}
+                    caregiver={caregiver}
+                    basePath={resolvedBasePath}
+                    actionLabel={
+                      isPortal ? "Ver Perfil y Contactar" : "Ver Perfil Completo"
+                    }
+                  />
                 ))}
               </div>
 

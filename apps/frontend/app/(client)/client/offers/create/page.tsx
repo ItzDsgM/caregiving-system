@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { CreateOfferView } from '@/components/client/CreateOfferView';
+import { PageTransition } from '@/components/motion';
 
 export const metadata: Metadata = {
   title: 'Publicar Oferta | Portal Cliente',
@@ -8,5 +9,9 @@ export const metadata: Metadata = {
 };
 
 export default function CreateOfferPage() {
-  return <CreateOfferView />;
+  return (
+    <PageTransition>
+      <CreateOfferView />
+    </PageTransition>
+  );
 }

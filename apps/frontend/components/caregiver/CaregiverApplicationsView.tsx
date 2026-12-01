@@ -136,7 +136,7 @@ export function CaregiverApplicationsView() {
           </p>
         </div>
         <Link
-          href="/job-offers"
+          href="/caregiver/job-offers"
           className={buttonVariants({ variant: 'primary', size: 'md' })}
         >
           <Search className="h-4 w-4" aria-hidden />
@@ -172,7 +172,7 @@ export function CaregiverApplicationsView() {
             action={
               activeTab === 'ALL' ? (
                 <Link
-                  href="/job-offers"
+                  href="/caregiver/job-offers"
                   className={buttonVariants({ variant: 'primary', size: 'md' })}
                 >
                   Buscar Ofertas de Trabajo
@@ -232,7 +232,7 @@ export function CaregiverApplicationsView() {
 
                       <h2 className="mt-2.5 text-lg font-semibold text-slate-900">
                         <Link
-                          href={`/job-offers/${offer.id}`}
+                          href={`/caregiver/job-offers/${offer.id}`}
                           className="inline-flex items-center gap-1.5 hover:text-teal-700"
                         >
                           <span>{offer.title}</span>

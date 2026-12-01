@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useId, useRef, useState } from 'react';
+import React, { ViewTransition, startTransition, useEffect, useId, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -363,7 +363,9 @@ export function RegisterForm({ role }: Readonly<RegisterFormProps>) {
     );
     if (isCaregiver && step === 2) {
       pendingEmailFocusRef.current = true;
-      setStep(1);
+      startTransition(() => {
+        setStep(1);
+      });
     } else {
       emailInputRef.current?.focus();
     }
@@ -385,7 +387,9 @@ export function RegisterForm({ role }: Readonly<RegisterFormProps>) {
 
     if (isCaregiver) {
       setDocError(null);
-      setStep(2);
+      startTransition(() => {
+        setStep(2);
+      });
       return;
     }
 
@@ -431,7 +435,9 @@ export function RegisterForm({ role }: Readonly<RegisterFormProps>) {
     setDocError(null);
 
     if (!validateStepOneFields()) {
-      setStep(1);
+      startTransition(() => {
+        setStep(1);
+      });
       return;
     }
 
@@ -573,6 +579,7 @@ export function RegisterForm({ role }: Readonly<RegisterFormProps>) {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <Link
             href="/register"
+            transitionTypes={['nav-back']}
             className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 transition-colors hover:text-teal-700"
           >
             <ArrowLeft className="h-3.5 w-3.5" aria-hidden />
@@ -581,6 +588,7 @@ export function RegisterForm({ role }: Readonly<RegisterFormProps>) {
 
           <Link
             href={isCaregiver ? '/register/client' : '/register/caregiver'}
+            transitionTypes={[isCaregiver ? 'nav-back' : 'nav-forward']}
             className="text-xs font-medium text-teal-700 hover:underline"
           >
             {isCaregiver
@@ -600,7 +608,9 @@ export function RegisterForm({ role }: Readonly<RegisterFormProps>) {
                 disabled={isSubmitting}
                 onClick={() => {
                   setFormError(null);
-                  setStep(1);
+                  startTransition(() => {
+                    setStep(1);
+                  });
                 }}
                 className="inline-flex items-center gap-1.5 font-semibold text-emerald-700 hover:underline disabled:pointer-events-none disabled:opacity-60 cursor-pointer"
               >
@@ -665,11 +675,17 @@ export function RegisterForm({ role }: Readonly<RegisterFormProps>) {
         </div>
       </div>
 
+      <ViewTransition
+        key={`register-step-${isCaregiver ? step : 1}`}
+        enter="cc-auth-form-swap"
+        exit="cc-auth-form-swap"
+        default="none"
+      >
       {!isCaregiver || step === 1 ? (
         <form
           noValidate
           onSubmit={handleSubmitStepOne}
-          className="space-y-4 rounded-[12px] border border-slate-200 bg-white p-6 shadow-xs"
+          className="cc-form-card-enter space-y-4 rounded-[12px] border border-slate-200 bg-white p-6 shadow-xs"
         >
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
@@ -944,7 +960,7 @@ export function RegisterForm({ role }: Readonly<RegisterFormProps>) {
           )}
         </form>
       ) : (
-        <div className="space-y-5 rounded-[12px] border border-slate-200 bg-white p-6 shadow-xs">
+        <div className="cc-form-card-enter space-y-5 rounded-[12px] border border-slate-200 bg-white p-6 shadow-xs">
           {/* Requisitos de Verificación */}
           <section
             aria-labelledby="register-docs-required-heading"
@@ -1104,7 +1120,9 @@ export function RegisterForm({ role }: Readonly<RegisterFormProps>) {
               leftIcon={<ArrowLeft className="h-4 w-4" aria-hidden />}
               onClick={() => {
                 setFormError(null);
-                setStep(1);
+                startTransition(() => {
+                  setStep(1);
+                });
               }}
             >
               Volver a datos de la cuenta
@@ -1112,11 +1130,13 @@ export function RegisterForm({ role }: Readonly<RegisterFormProps>) {
           </div>
         </div>
       )}
+      </ViewTransition>
 
       <p className="text-center text-sm text-slate-600">
         ¿Ya tienes una cuenta?{' '}
         <Link
           href="/login"
+          transitionTypes={['nav-back']}
           className="font-semibold text-teal-700 hover:underline"
         >
           Inicia sesión

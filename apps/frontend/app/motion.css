@@ -1,0 +1,556 @@
+/* apps/frontend/app/motion.css */
+:root {
+  --cc-duration-instant: 100ms;
+  --cc-duration-fast: 150ms;
+  --cc-duration-base: 220ms;
+  --cc-duration-slow: 300ms;
+  --cc-duration-move: 360ms;
+
+  --cc-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --cc-ease-in: cubic-bezier(0.4, 0, 1, 1);
+  --cc-ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+
+  /* Habilita transiciones hacia/desde block-size: auto (Chromium 129+, mejora progresiva) */
+  interpolate-size: allow-keywords;
+}
+
+/* WCAG 2.4.11 Focus Not Obscured: compensa el sticky header de 64px */
+html {
+  scroll-padding-top: 4.5rem;
+  scroll-behavior: auto;
+
+  @media (prefers-reduced-motion: no-preference) {
+    scroll-behavior: smooth;
+  }
+}
+
+/* Keyframes base en el hilo del compositor */
+@keyframes cc-fade-in { from { opacity: 0; } }
+@keyframes cc-fade-out { to { opacity: 0; } }
+@keyframes cc-pop { from { scale: 0.72; } }
+
+/* -------------------------------------------------------------------------- */
+/* 1. Identidades de transformación (individual-transform-properties)         */
+/* Evita cambios inesperados de stacking context o z-index en :hover/:active  */
+/* -------------------------------------------------------------------------- */
+.cc-pressable {
+  translate: 0px;
+  rotate: 0deg;
+  scale: 1;
+  transition:
+    box-shadow var(--cc-duration-fast) var(--cc-ease-out),
+    background-color var(--cc-duration-fast) var(--cc-ease-out),
+    border-color var(--cc-duration-fast) var(--cc-ease-out),
+    color var(--cc-duration-fast) var(--cc-ease-out),
+    scale var(--cc-duration-instant) var(--cc-ease-out);
+
+  @media (prefers-reduced-motion: no-preference) {
+    &:active:not(:disabled) {
+      scale: 0.97;
+    }
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/* 2. Top-Layer: <dialog> y Backdrop (animate-to-from-top-layer)              */
+/* -------------------------------------------------------------------------- */
+dialog {
+  opacity: 0;
+  transition-property: opacity, scale, display, overlay;
+  transition-duration: var(--cc-duration-fast);
+  transition-timing-function: var(--cc-ease-in);
+  /* Separado del shorthand para no invalidar la declaración en navegadores antiguos */
+  transition-behavior: allow-discrete;
+
+  @media (prefers-reduced-motion: no-preference) {
+    scale: 0.96;
+  }
+}
+
+dialog::backdrop {
+  background-color: rgb(15 23 42 / 0);
+  backdrop-filter: blur(2px);
+  transition-property: background-color, display, overlay;
+  transition-duration: var(--cc-duration-fast);
+  transition-timing-function: var(--cc-ease-in);
+  transition-behavior: allow-discrete;
+}
+
+dialog[open]:where(:not([data-closing])) {
+  opacity: 1;
+  transition-duration: var(--cc-duration-base);
+  transition-timing-function: var(--cc-ease-out);
+
+  @starting-style {
+    opacity: 0;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    scale: 1;
+
+    @starting-style {
+      scale: 0.96;
+    }
+  }
+
+  &::backdrop {
+    background-color: rgb(15 23 42 / 0.48);
+    transition-duration: var(--cc-duration-base);
+    transition-timing-function: var(--cc-ease-out);
+
+    @starting-style {
+      background-color: rgb(15 23 42 / 0);
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  dialog,
+  dialog::backdrop {
+    transition-duration: var(--cc-duration-instant);
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/* 3. Toasts en [popover="manual"] (animate-element-entry-exit)               */
+/* -------------------------------------------------------------------------- */
+.cc-toast-item {
+  opacity: 1;
+  translate: 0 0;
+  transition:
+    opacity var(--cc-duration-base) var(--cc-ease-out),
+    translate var(--cc-duration-base) var(--cc-ease-out);
+
+  @starting-style {
+    opacity: 0;
+  }
+
+  &[data-leaving] {
+    opacity: 0;
+    transition-duration: var(--cc-duration-fast);
+    transition-timing-function: var(--cc-ease-in);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    @starting-style {
+      translate: 0 -8px;
+    }
+    &[data-leaving] {
+      translate: 16px 0;
+    }
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/* 4. Menús desplegables desde su disparador (natural-interactions)           */
+/* Nunca aplicar linear() con rebote a opacity: separar scale de opacity      */
+/* -------------------------------------------------------------------------- */
+@keyframes cc-dropdown-scale { from { scale: 0.94; } }
+
+.cc-dropdown-panel {
+  transform-origin: top right;
+  scale: 1;
+  animation: cc-fade-in var(--cc-duration-fast) ease-out both;
+
+  @media (prefers-reduced-motion: no-preference) {
+    /* Fallback ease-out antes de linear() inline */
+    animation:
+      cc-dropdown-scale 220ms ease-out both,
+      cc-fade-in var(--cc-duration-fast) ease-out both;
+    animation:
+      cc-dropdown-scale 240ms linear(0, 0.45 15%, 1.06 38%, 0.98 62%, 1.01 80%, 1) both,
+      cc-fade-in var(--cc-duration-fast) ease-out both;
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/* 5. Drawer móvil y contenedores colapsables (animate-to-intrinsic-sizes)    */
+/* -------------------------------------------------------------------------- */
+.cc-drawer-backdrop {
+  opacity: 1;
+  transition: opacity var(--cc-duration-base) var(--cc-ease-out);
+  @starting-style { opacity: 0; }
+  &[data-leaving] { opacity: 0; transition-duration: var(--cc-duration-fast); }
+}
+
+.cc-drawer-sheet {
+  translate: 0 0;
+  opacity: 1;
+  transition:
+    translate var(--cc-duration-slow) var(--cc-ease-out),
+    opacity var(--cc-duration-base) var(--cc-ease-out);
+
+  @starting-style { opacity: 0; }
+  &[data-leaving] { opacity: 0; transition-duration: var(--cc-duration-fast); }
+
+  @media (prefers-reduced-motion: no-preference) {
+    @starting-style { translate: -100% 0; }
+    &[data-leaving] { translate: -100% 0; }
+  }
+}
+
+.cc-expandable {
+  block-size: auto;
+  overflow: clip;
+  opacity: 1;
+  transition:
+    block-size var(--cc-duration-base) var(--cc-ease-out),
+    opacity var(--cc-duration-base) var(--cc-ease-out);
+
+  @starting-style { opacity: 0; }
+
+  @media (prefers-reduced-motion: no-preference) {
+    @starting-style { block-size: 0; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none !important;
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/* 6. Subrayado Deslizante de Pestañas (anchor-positioning-tab-underline)     */
+/* -------------------------------------------------------------------------- */
+@supports (position-anchor: auto) {
+  .cc-tabs-scroll {
+    position: relative;
+    anchor-scope: --cc-active-tab;
+  }
+
+  .cc-tab[aria-selected="true"] {
+    anchor-name: --cc-active-tab;
+  }
+
+  /* Desactiva el ::after individual cuando el contenedor dibuja el ::before anclado */
+  .cc-tab[aria-selected="true"]::after {
+    display: none;
+  }
+
+  .cc-tabs-scroll::before {
+    content: "";
+    position: absolute;
+    position-anchor: --cc-active-tab;
+    inset-block-end: 0;
+    inset-inline-start: anchor(left);
+    inset-inline-end: anchor(right);
+    /* MANDATORY: Usar border-block-end (nunca background ni box-shadow) para forced-colors */
+    border-block-end: 2px solid #0d9488;
+    pointer-events: none;
+
+    @media (prefers-reduced-motion: no-preference) {
+      transition: inset 180ms var(--cc-ease-out);
+    }
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/* 7. View Transitions: Morph, Slides Direccionales, Unlock y Filas de Cola   */
+/* -------------------------------------------------------------------------- */
+::view-transition {
+  pointer-events: none;
+}
+
+/* Cabeceras ancladas para que permanezcan fijas durante slides y morphs */
+::view-transition-group(cc-site-header),
+::view-transition-group(cc-app-topbar),
+::view-transition-group(cc-app-sidebar) {
+  animation: none;
+  z-index: 100;
+}
+::view-transition-old(cc-site-header),
+::view-transition-old(cc-app-topbar),
+::view-transition-old(cc-app-sidebar) {
+  display: none;
+}
+::view-transition-new(cc-site-header),
+::view-transition-new(cc-app-topbar),
+::view-transition-new(cc-app-sidebar) {
+  animation: none;
+}
+
+/* Evita estiramiento de relación de aspecto en títulos compartidos (same-document-transitions) */
+.cc-morph-title {
+  width: fit-content;
+}
+
+::view-transition-group(.morph) {
+  animation-duration: var(--cc-duration-move);
+  animation-timing-function: var(--cc-ease-in-out);
+}
+
+/* Deslizamiento direccional entre rutas jerárquicas (directional-navigation-transitions) */
+@keyframes cc-slide-x {
+  from { transform: translateX(var(--cc-slide-offset, 0px)); }
+  to { transform: translateX(0); }
+}
+
+::view-transition-old(.nav-forward) {
+  --cc-slide-offset: -40px;
+  animation:
+    var(--cc-duration-fast) var(--cc-ease-in) both cc-fade-out,
+    var(--cc-duration-move) var(--cc-ease-in-out) both cc-slide-x reverse;
+}
+::view-transition-new(.nav-forward) {
+  --cc-slide-offset: 40px;
+  animation:
+    var(--cc-duration-base) var(--cc-ease-out) 90ms both cc-fade-in,
+    var(--cc-duration-move) var(--cc-ease-in-out) both cc-slide-x;
+}
+
+::view-transition-old(.nav-back) {
+  --cc-slide-offset: 40px;
+  animation:
+    var(--cc-duration-fast) var(--cc-ease-in) both cc-fade-out,
+    var(--cc-duration-move) var(--cc-ease-in-out) both cc-slide-x reverse;
+}
+::view-transition-new(.nav-back) {
+  --cc-slide-offset: -40px;
+  animation:
+    var(--cc-duration-base) var(--cc-ease-out) 90ms both cc-fade-in,
+    var(--cc-duration-move) var(--cc-ease-in-out) both cc-slide-x;
+}
+
+/* Momento estrella: Contacto Desbloqueado */
+::view-transition-old(.cc-unlock) {
+  animation: var(--cc-duration-fast) var(--cc-ease-in) both cc-fade-out;
+}
+::view-transition-new(.cc-unlock) {
+  animation: var(--cc-duration-slow) var(--cc-ease-out) both cc-fade-in;
+}
+
+.cc-unlock-icon {
+  scale: 1;
+  animation: cc-fade-in var(--cc-duration-fast) ease-out both;
+
+  @media (prefers-reduced-motion: no-preference) {
+    animation:
+      cc-pop 340ms ease-out both,
+      cc-fade-in var(--cc-duration-fast) ease-out both;
+    animation:
+      cc-pop 380ms linear(0, 0.45 15%, 1.08 35%, 0.97 55%, 1.01 75%, 1) both,
+      cc-fade-in var(--cc-duration-fast) ease-out both;
+  }
+}
+
+/* Reacomodo de filas en colas de moderación y documentos (group-element-transitions) */
+::view-transition-group(.cc-queue-item) {
+  animation-duration: var(--cc-duration-slow);
+  animation-timing-function: var(--cc-ease-in-out);
+}
+::view-transition-new(.cc-queue-item):only-child {
+  animation: var(--cc-duration-base) var(--cc-ease-out) both cc-fade-in;
+}
+::view-transition-old(.cc-queue-item):only-child {
+  animation: var(--cc-duration-fast) var(--cc-ease-in) both cc-queue-exit;
+}
+@keyframes cc-queue-exit {
+  to { opacity: 0; translate: -16px 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/* 8. Barras <progress> deterministas e indeterminadas (progress)             */
+/* MANDATORY: No agrupar ::-webkit- y ::-moz- en el mismo selector            */
+/* -------------------------------------------------------------------------- */
+progress {
+  container-type: inline-size;
+  --cc-progress-indeterminate-size: 30%;
+  --cc-progress-indeterminate-duration: 1.4s;
+
+  @media (prefers-reduced-motion: reduce) {
+    /* Ralentizar en lugar de animation: none (que deja ancho 0 en Chromium) */
+    --cc-progress-indeterminate-duration: 10s;
+  }
+}
+
+progress:indeterminate {
+  --cc-progress-anim: cc-progress-indeterminate var(--cc-progress-indeterminate-duration) infinite linear;
+}
+
+progress::-webkit-progress-value {
+  transition: inline-size 0.25s ease-out;
+  animation: var(--cc-progress-anim, revert-rule);
+}
+
+progress::-moz-progress-bar {
+  transition: inline-size 0.25s ease-out;
+  animation: var(--cc-progress-anim, revert-rule);
+}
+
+@keyframes cc-progress-indeterminate {
+  from, to {
+    inline-size: var(--cc-progress-indeterminate-size);
+    margin-right: auto;
+  }
+  from { translate: -100%; }
+  to { translate: 100cqi; }
+}
+
+/* -------------------------------------------------------------------------- */
+/* 9. Scroll-Driven: Sombra de Navbar y Revelado Bajo el Pliegue              */
+/* -------------------------------------------------------------------------- */
+@media (prefers-reduced-motion: no-preference) {
+  @supports ((animation-timeline: scroll()) and (animation-range: 0% 100%)) {
+    .cc-sticky-nav-scroll {
+      animation: cc-nav-elevate auto linear both;
+      animation-timeline: scroll(block root);
+      animation-range: 0px 48px;
+    }
+    @keyframes cc-nav-elevate {
+      to {
+        box-shadow: 0 4px 12px -2px rgb(15 23 42 / 0.06);
+      }
+    }
+  }
+
+  @supports ((animation-timeline: view()) and (animation-range: entry)) {
+    .cc-scroll-reveal {
+      animation: cc-reveal-up auto linear both;
+      animation-timeline: view(block);
+      animation-range: entry 8% entry 45%;
+    }
+    @keyframes cc-reveal-up {
+      from {
+        opacity: 0;
+        translate: 0 18px;
+      }
+    }
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/* 10. Crecimiento inicial de barras SVG y escalonado con sibling-index()     */
+/* -------------------------------------------------------------------------- */
+@media (prefers-reduced-motion: no-preference) {
+  .cc-bar-grow {
+    transform-box: fill-box;
+    transform-origin: bottom;
+    scale: 1 1;
+    animation: cc-bar-scale-y 420ms var(--cc-ease-out) both;
+    animation-delay: calc(var(--sibling-index, 1) * 35ms);
+  }
+
+  /* MANDATORY: Probar sibling-index() con unidad literal, nunca con var() */
+  @supports (animation-delay: calc(sibling-index() * 0.1s)) {
+    .cc-bar-grow {
+      animation-delay: calc(sibling-index() * 35ms);
+    }
+  }
+}
+@keyframes cc-bar-scale-y {
+  from { scale: 1 0; }
+}
+
+/* -------------------------------------------------------------------------- */
+/* 11. Revelado progresivo por elemento al bajar en la Landing (ScrollReveal) */
+/* -------------------------------------------------------------------------- */
+@media (prefers-reduced-motion: no-preference) {
+  .cc-scroll-item {
+    opacity: 0;
+    translate: 0 24px;
+    scale: 0.985;
+    transition:
+      opacity 500ms var(--cc-ease-out),
+      translate 540ms var(--cc-ease-out),
+      scale 540ms var(--cc-ease-out);
+    transition-delay: calc(var(--sibling-index, 0) * 90ms);
+    will-change: opacity, translate, scale;
+  }
+
+  .cc-scroll-item[data-visible="true"] {
+    opacity: 1;
+    translate: 0 0;
+    scale: 1;
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/* 12. Transición entre pequeños formularios de Auth y pasos internos         */
+/* -------------------------------------------------------------------------- */
+::view-transition-group(cc-auth-aside) {
+  animation: none;
+  z-index: 20;
+}
+::view-transition-old(cc-auth-aside) {
+  display: none;
+}
+::view-transition-new(cc-auth-aside) {
+  animation: none;
+}
+
+@keyframes cc-auth-out {
+  to {
+    translate: 0 -10px;
+    scale: 0.98;
+  }
+}
+@keyframes cc-auth-in {
+  from {
+    translate: 0 14px;
+    scale: 0.985;
+  }
+  to {
+    translate: 0 0;
+    scale: 1;
+  }
+}
+
+::view-transition-old(.cc-auth-form-swap) {
+  animation:
+    150ms var(--cc-ease-in) both cc-fade-out,
+    220ms var(--cc-ease-in-out) both cc-auth-out;
+}
+::view-transition-new(.cc-auth-form-swap) {
+  animation:
+    240ms var(--cc-ease-out) 60ms both cc-fade-in,
+    280ms var(--cc-ease-out) 40ms both cc-auth-in;
+}
+
+.cc-form-card-enter {
+  opacity: 1;
+  translate: 0 0;
+  scale: 1;
+  transition:
+    opacity 260ms var(--cc-ease-out),
+    translate 280ms var(--cc-ease-out),
+    scale 280ms var(--cc-ease-out);
+
+  @starting-style {
+    opacity: 0;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    @starting-style {
+      translate: 0 14px;
+      scale: 0.985;
+    }
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/* 13. Transición suave de palabras y frases en Login / Register              */
+/* -------------------------------------------------------------------------- */
+.cc-phrase-stage {
+  opacity: 1;
+  translate: 0 0;
+  transition:
+    opacity var(--cc-duration-base) var(--cc-ease-out),
+    translate var(--cc-duration-base) var(--cc-ease-out);
+
+  @starting-style {
+    opacity: 0;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    @starting-style {
+      translate: 0 8px;
+    }
+  }
+}

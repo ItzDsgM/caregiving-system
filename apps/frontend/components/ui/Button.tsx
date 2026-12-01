@@ -49,7 +49,7 @@ export function buttonVariants({
   className = '',
 }: ButtonStyleOptions = {}): string {
   return [
-    'inline-flex items-center justify-center rounded-[8px] font-medium transition-colors',
+    'cc-pressable inline-flex items-center justify-center rounded-[8px] font-medium transition-colors',
     'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:ring-offset-2 focus-visible:ring-offset-white',
     'disabled:pointer-events-none disabled:opacity-50 cursor-pointer',
     VARIANT_CLASSES[variant],
@@ -95,7 +95,7 @@ export function Button({
       {...rest}
     >
       {loading ? (
-        <Loader2 className="h-4 w-4 shrink-0 animate-spin" aria-hidden />
+        <Loader2 className="h-4 w-4 shrink-0 motion-safe:animate-spin" aria-hidden />
       ) : (
         leftIcon
       )}

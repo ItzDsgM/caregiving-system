@@ -158,11 +158,13 @@ function DocumentPreviewInner({
 
         {isImage && resolvedUrl && status !== 'unavailable' ? (
           <div
-            className={`transition-transform duration-150 ${
+            className={`transition-transform duration-200 ease-out motion-reduce:transition-none ${
               status === 'loading' ? 'hidden' : 'flex items-center justify-center'
             }`}
             style={{
-              transform: `scale(${zoom / 100}) rotate(${rotation}deg)`,
+              translate: '0px',
+              scale: zoom / 100,
+              rotate: `${rotation}deg`,
               transformOrigin: 'center center',
             }}
           >
@@ -179,9 +181,11 @@ function DocumentPreviewInner({
 
         {isPdf && resolvedUrl && status === 'ready' ? (
           <div
-            className="h-full min-h-[320px] w-full overflow-hidden rounded-[8px] border border-slate-200 bg-white transition-transform duration-150"
+            className="h-full min-h-[320px] w-full overflow-hidden rounded-[8px] border border-slate-200 bg-white transition-transform duration-200 ease-out motion-reduce:transition-none"
             style={{
-              transform: `scale(${zoom / 100}) rotate(${rotation}deg)`,
+              translate: '0px',
+              scale: zoom / 100,
+              rotate: `${rotation}deg`,
               transformOrigin: 'center center',
             }}
           >

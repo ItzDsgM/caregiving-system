@@ -19,7 +19,7 @@ export default function PublicGroupLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <div className="flex min-h-screen flex-col bg-[#f8fafc]">
+    <div className="flex min-h-dvh flex-col bg-[#f8fafc]">
       <Suspense fallback={<NavbarFallback />}>
         <PublicNavbar />
       </Suspense>

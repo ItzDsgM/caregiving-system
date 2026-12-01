@@ -168,19 +168,21 @@ export function OfferApplicationsView({
         saveUnlockedAppContact(acceptTarget.id, response.unlockedContactDetails);
       }
 
-      setApplications((prev) =>
-        prev.map((item) =>
-          item.id === acceptTarget.id
-            ? { ...item, status: response.application.status }
-            : item,
-        ),
-      );
+      React.startTransition(() => {
+        setApplications((prev) =>
+          prev.map((item) =>
+            item.id === acceptTarget.id
+              ? { ...item, status: response.application.status }
+              : item,
+          ),
+        );
+        setAcceptTarget(null);
+      });
 
       const caregiverName = formatFullName(
         acceptTarget.caregiver.firstName,
         acceptTarget.caregiver.lastName,
       );
-      setAcceptTarget(null);
       toast.success(
         'Cuidador aceptado',
         `Contacto directo desbloqueado con ${caregiverName}.`,
@@ -203,13 +205,15 @@ export function OfferApplicationsView({
       const response = await applicationsApi.updateStatus(app.id, {
         status: 'REJECTED',
       });
-      setApplications((prev) =>
-        prev.map((item) =>
-          item.id === app.id
-            ? { ...item, status: response.application.status }
-            : item,
-        ),
-      );
+      React.startTransition(() => {
+        setApplications((prev) =>
+          prev.map((item) =>
+            item.id === app.id
+              ? { ...item, status: response.application.status }
+              : item,
+          ),
+        );
+      });
       toast.info(
         'Postulación rechazada',
         `Se actualizó el estado de ${formatFullName(
@@ -344,7 +348,7 @@ export function OfferApplicationsView({
                 action={
                   applications.length === 0 ? (
                     <Link
-                      href="/caregivers"
+                      href="/client/caregivers"
                       className={buttonVariants({
                         variant: 'secondary',
                         size: 'sm',
@@ -416,10 +420,10 @@ export function OfferApplicationsView({
                                 {formatDate(app.appliedAt, true)})
                               </span>
                               <Link
-                                href={`/caregivers/${app.caregiver.id}`}
+                                href={`/client/caregivers/${app.caregiver.id}`}
                                 className="inline-flex items-center gap-1 font-medium text-teal-700 hover:text-teal-800"
                               >
-                                <span>Ver perfil público</span>
+                                <span>Ver perfil completo</span>
                                 <ExternalLink
                                   className="h-3 w-3"
                                   aria-hidden

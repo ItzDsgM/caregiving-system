@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, ViewTransition } from 'react';
 import {
   Check,
   CheckCircle2,
@@ -68,8 +68,11 @@ export function MaskedContactBanner({
     }
   };
 
-  if (!unlocked || (!phoneNumber && !email)) {
-    return (
+  const whatsAppHref =
+    unlocked && phoneNumber ? buildWhatsAppHref(phoneNumber) : null;
+
+  const bannerContent =
+    !unlocked || (!phoneNumber && !email) ? (
       <div
         className={`rounded-[12px] border border-slate-200 bg-slate-50 p-4 ${className}`}
       >
@@ -105,19 +108,14 @@ export function MaskedContactBanner({
           {action ? <div className="shrink-0">{action}</div> : null}
         </div>
       </div>
-    );
-  }
-
-  const whatsAppHref = phoneNumber ? buildWhatsAppHref(phoneNumber) : null;
-
-  return (
-    <div
-      className={`rounded-[12px] border border-emerald-200 bg-emerald-50/70 p-4 ${className}`}
-    >
-      <div className="flex items-start gap-3">
-        <span className="mt-0.5 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
-          <CheckCircle2 className="h-5 w-5" aria-hidden />
-        </span>
+    ) : (
+      <div
+        className={`rounded-[12px] border border-emerald-200 bg-emerald-50/70 p-4 ${className}`}
+      >
+        <div className="flex items-start gap-3">
+          <span className="cc-unlock-icon mt-0.5 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
+            <CheckCircle2 className="h-5 w-5" aria-hidden />
+          </span>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
@@ -204,8 +202,14 @@ export function MaskedContactBanner({
               </div>
             ) : null}
           </div>
+          </div>
         </div>
       </div>
-    </div>
+    );
+
+  return (
+    <ViewTransition update="cc-unlock" default="none">
+      {bannerContent}
+    </ViewTransition>
   );
 }

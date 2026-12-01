@@ -315,7 +315,7 @@ export function SecuritySettingsView() {
       <div
         aria-busy="true"
         aria-label="Cargando configuración de seguridad"
-        className="mx-auto max-w-2xl animate-pulse space-y-6"
+        className="mx-auto max-w-2xl motion-safe:animate-pulse space-y-6"
       >
         <header className="space-y-2">
           <div className="h-7 w-72 rounded-[8px] bg-slate-200" />
@@ -463,7 +463,7 @@ export function SecuritySettingsView() {
               </div>
             </div>
           ) : setupData ? (
-            <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+            <div className="cc-expandable grid grid-cols-1 gap-6 md:grid-cols-2">
               {/* Left: Scannable QR + Copyable Secret */}
               <div className="flex flex-col items-center rounded-[12px] border border-slate-200 bg-slate-50/70 p-4 text-center">
                 <div className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-700">

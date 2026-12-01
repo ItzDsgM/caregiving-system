@@ -3,6 +3,7 @@ import type { Metadata } from 'next';
 import { AuthFormSkeleton } from '@/components/auth/AuthFormSkeleton';
 import { ForgotPasswordForm } from '@/components/auth/ForgotPasswordForm';
 import { PageSkeletonTransition } from '@/components/ui/PageSkeletons';
+import { PageTransition } from '@/components/motion';
 
 export const metadata: Metadata = {
   title: 'Recuperar contraseña',
@@ -12,8 +13,10 @@ export const metadata: Metadata = {
 
 export default function ForgotPasswordPage() {
   return (
-    <PageSkeletonTransition skeleton={<AuthFormSkeleton />}>
-      <ForgotPasswordForm />
-    </PageSkeletonTransition>
+    <PageTransition>
+      <PageSkeletonTransition skeleton={<AuthFormSkeleton />}>
+        <ForgotPasswordForm />
+      </PageSkeletonTransition>
+    </PageTransition>
   );
 }

@@ -96,7 +96,7 @@ export function RatingStars({
               onClick={() => onChange?.(starNumber)}
               onMouseEnter={() => setHoveredRating(starNumber)}
               onKeyDown={(event) => handleKeyDown(event, starNumber)}
-              className="rounded-[6px] p-1 transition-transform hover:scale-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 cursor-pointer"
+              className="cc-pressable rounded-[6px] p-1 transition-transform hover:scale-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 cursor-pointer"
             >
               <Star
                 className={`${starSize} transition-colors ${

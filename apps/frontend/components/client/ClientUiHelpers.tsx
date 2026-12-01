@@ -51,6 +51,7 @@ export function ClientPageHeader({
         {backHref ? (
           <Link
             href={backHref}
+            transitionTypes={['nav-back']}
             className="mb-2 inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 transition-colors hover:text-teal-700"
           >
             <ArrowLeft className="h-3.5 w-3.5" aria-hidden />
@@ -211,12 +212,12 @@ export function PageLoadingSkeleton({
 }: Readonly<{ cards?: number }>) {
   return (
     <div className="space-y-4" aria-busy="true" aria-label="Cargando contenido">
-      <div className="h-8 w-64 animate-pulse rounded-[8px] bg-slate-200/80" />
+      <div className="h-8 w-64 motion-safe:animate-pulse rounded-[8px] bg-slate-200/80" />
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {Array.from({ length: cards }, (_, index) => (
           <div
             key={index}
-            className="h-32 animate-pulse rounded-[12px] border border-slate-200 bg-white p-5"
+            className="h-32 motion-safe:animate-pulse rounded-[12px] border border-slate-200 bg-white p-5"
           >
             <div className="h-4 w-28 rounded bg-slate-200/70" />
             <div className="mt-4 h-7 w-16 rounded bg-slate-200/90" />

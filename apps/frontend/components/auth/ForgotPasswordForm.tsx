@@ -48,7 +48,9 @@ export function ForgotPasswordForm() {
     setIsSubmitting(true);
     try {
       await authApi.forgotPassword({ email: normalizedEmail });
-      setConfirmedEmail(normalizedEmail);
+      React.startTransition(() => {
+        setConfirmedEmail(normalizedEmail);
+      });
     } catch (err) {
       if (err instanceof ApiError) {
         setRequestError(err.message);
@@ -86,6 +88,7 @@ export function ForgotPasswordForm() {
         <div className="mt-6 space-y-2.5">
           <Link
             href="/login"
+            transitionTypes={['nav-back']}
             className={buttonVariants({
               variant: 'primary',
               size: 'lg',
@@ -193,6 +196,7 @@ export function ForgotPasswordForm() {
       <div className="mt-5 text-center">
         <Link
           href="/login"
+          transitionTypes={['nav-back']}
           className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-600 transition-colors hover:text-teal-700"
         >
           <ArrowLeft className="h-4 w-4" aria-hidden />

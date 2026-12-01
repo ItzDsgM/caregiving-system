@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "./motion.css";
 
 :root {
   --background: #f8fafc;
@@ -36,21 +37,47 @@
   --color-brand-hover: var(--brand-hover);
   --color-brand-soft: var(--brand-soft);
   --color-muted: var(--muted);
-  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
-  --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, monospace;
+  --font-sans: var(--font-plus-jakarta), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-ibm-plex-mono), ui-monospace, SFMono-Regular, monospace;
 }
 
 @layer base {
   html {
     color-scheme: light;
-    scroll-behavior: smooth;
+    background-color: var(--background);
+    overscroll-behavior-y: none;
   }
 
   body {
     background-color: var(--background);
     color: var(--foreground);
     font-family: var(--font-sans);
+    font-size-adjust: from-font;
+    line-height: 1.5;
+    text-align: start;
+    overscroll-behavior-y: none;
     -webkit-font-smoothing: antialiased;
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+
+  @supports not (font-size-adjust: from-font) {
+    body {
+      line-height: 1.55;
+    }
+
+    code,
+    .font-mono {
+      font-size: 0.95em;
+    }
   }
 
   /* Native control branding with accent-color & high-contrast fallback */
@@ -190,8 +217,9 @@
   }
 }
 
-/* Tabular numbers helper for Geist Mono metrics, rates, TOTP & IDs */
+/* Tabular numbers helper for clean geometric metrics, rates, TOTP & IDs */
 .tabular-nums {
+  font-family: var(--font-sans);
   font-variant-numeric: tabular-nums;
 }
 

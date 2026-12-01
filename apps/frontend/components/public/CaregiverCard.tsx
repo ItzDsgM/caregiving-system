@@ -1,4 +1,4 @@
-import React from "react";
+import React, { ViewTransition } from "react";
 import Link from "next/link";
 import { ArrowRight, Briefcase, MapPin } from "lucide-react";
 import { BadgeVerified } from "@/components/ui/BadgeVerified";
@@ -11,9 +11,15 @@ import { summarizeAvailability } from "./scheduleSummary";
 
 export interface CaregiverCardProps {
   caregiver: PublicCaregiverSummary;
+  basePath?: string;
+  actionLabel?: string;
 }
 
-export function CaregiverCard({ caregiver }: Readonly<CaregiverCardProps>) {
+export function CaregiverCard({
+  caregiver,
+  basePath = "/caregivers",
+  actionLabel = "Ver Perfil Completo",
+}: Readonly<CaregiverCardProps>) {
   const maskedName = formatMaskedName(caregiver.firstName, caregiver.lastName);
   const initials = getInitials(caregiver.firstName, caregiver.lastName);
   const visibleSpecialties = caregiver.specialties.slice(0, 3);
@@ -25,13 +31,25 @@ export function CaregiverCard({ caregiver }: Readonly<CaregiverCardProps>) {
       {/* Subgrid Row 1: Identity, Location & Verification */}
       <div className="flex items-start justify-between gap-3">
         <div className="flex min-w-0 items-center gap-3">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-teal-50 text-sm font-bold text-teal-700 ring-1 ring-teal-200">
-            {initials}
-          </div>
+          <ViewTransition
+            name={`caregiver-avatar-${caregiver.id}`}
+            share="morph"
+            default="none"
+          >
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-teal-50 text-sm font-bold text-teal-700 ring-1 ring-teal-200">
+              {initials}
+            </div>
+          </ViewTransition>
           <div className="min-w-0">
-            <h2 className="truncate text-base font-semibold tracking-tight text-slate-900">
-              {maskedName}
-            </h2>
+            <ViewTransition
+              name={`caregiver-name-${caregiver.id}`}
+              share="morph"
+              default="none"
+            >
+              <h2 className="cc-morph-title truncate text-base font-semibold tracking-tight text-slate-900">
+                {maskedName}
+              </h2>
+            </ViewTransition>
             <p className="mt-0.5 flex items-center gap-1 truncate text-xs text-slate-600">
               <MapPin className="h-3.5 w-3.5 shrink-0 text-slate-400" aria-hidden />
               <span className="truncate">
@@ -131,14 +149,15 @@ export function CaregiverCard({ caregiver }: Readonly<CaregiverCardProps>) {
       {/* Subgrid Row 4: Aligned Footer Action */}
       <div className="mt-4 pt-3 border-t border-slate-100">
         <Link
-          href={`/caregivers/${caregiver.id}`}
+          href={`${basePath}/${caregiver.id}`}
+          transitionTypes={["nav-forward"]}
           className={buttonVariants({
             variant: "primary",
             size: "md",
             fullWidth: true,
           })}
         >
-          Ver Perfil Completo
+          {actionLabel}
           <ArrowRight className="h-4 w-4" aria-hidden />
         </Link>
       </div>

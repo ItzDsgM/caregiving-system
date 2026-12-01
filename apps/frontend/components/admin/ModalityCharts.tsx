@@ -165,6 +165,8 @@ export function ModalityComparisonChart({
                   height={Math.max(totalH, cat.totalOffers > 0 ? 3 : 0)}
                   rx={4}
                   fill={isActive ? '#64748b' : '#94a3b8'}
+                  className="cc-bar-grow"
+                  style={{ '--sibling-index': idx + 1 } as React.CSSProperties}
                 />
                 <rect
                   x={acceptedX}
@@ -173,6 +175,8 @@ export function ModalityComparisonChart({
                   height={Math.max(acceptedH, cat.acceptedOffers > 0 ? 3 : 0)}
                   rx={4}
                   fill={isActive ? '#0f766e' : '#0d9488'}
+                  className="cc-bar-grow"
+                  style={{ '--sibling-index': idx + 1 } as React.CSSProperties}
                 />
 
                 <text

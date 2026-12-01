@@ -47,16 +47,16 @@ export function CaregiverSectionSkeleton({
 }: Readonly<{ rows?: number }>) {
   return (
     <div className="space-y-4" aria-busy="true" aria-label="Cargando contenido">
-      <div className="h-24 animate-pulse rounded-[12px] border border-slate-200 bg-white" />
+      <div className="h-24 motion-safe:animate-pulse rounded-[12px] border border-slate-200 bg-white" />
       <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-        <div className="h-28 animate-pulse rounded-[12px] border border-slate-200 bg-white" />
-        <div className="h-28 animate-pulse rounded-[12px] border border-slate-200 bg-white" />
-        <div className="h-28 animate-pulse rounded-[12px] border border-slate-200 bg-white" />
+        <div className="h-28 motion-safe:animate-pulse rounded-[12px] border border-slate-200 bg-white" />
+        <div className="h-28 motion-safe:animate-pulse rounded-[12px] border border-slate-200 bg-white" />
+        <div className="h-28 motion-safe:animate-pulse rounded-[12px] border border-slate-200 bg-white" />
       </div>
       {Array.from({ length: rows }).map((_, index) => (
         <div
           key={index}
-          className="h-28 animate-pulse rounded-[12px] border border-slate-200 bg-white"
+          className="h-28 motion-safe:animate-pulse rounded-[12px] border border-slate-200 bg-white"
         />
       ))}
     </div>

@@ -140,11 +140,11 @@ export function ClientInquiriesView() {
         description="Haz seguimiento a las consultas directas que enviaste desde el catálogo de cuidadores. Cuando acepten, su teléfono, correo y WhatsApp aparecerán aquí."
         actions={
           <Link
-            href="/caregivers"
+            href="/client/caregivers"
             className={buttonVariants({ variant: 'primary', size: 'md' })}
           >
             <Search className="h-4 w-4" aria-hidden />
-            Explorar Cuidadores
+            Encontrar Cuidadores
           </Link>
         }
       />
@@ -189,13 +189,13 @@ export function ClientInquiriesView() {
                 action={
                   activeTab === 'ALL' ? (
                     <Link
-                      href="/caregivers"
+                      href="/client/caregivers"
                       className={buttonVariants({
                         variant: 'primary',
                         size: 'md',
                       })}
                     >
-                      Explorar Cuidadores
+                      Encontrar Cuidadores
                     </Link>
                   ) : (
                     <Button
@@ -262,7 +262,7 @@ export function ClientInquiriesView() {
                         </div>
 
                         <Link
-                          href={`/caregivers/${inquiry.caregiverId}`}
+                          href={`/client/caregivers/${inquiry.caregiverId}`}
                           className="inline-flex shrink-0 items-center gap-1.5 text-xs font-semibold text-teal-700 hover:text-teal-800"
                         >
                           <span>Ver perfil del cuidador</span>
@@ -309,7 +309,7 @@ export function ClientInquiriesView() {
                               </p>
                             </div>
                             <Link
-                              href="/caregivers"
+                              href="/client/caregivers"
                               className={buttonVariants({
                                 variant: 'secondary',
                                 size: 'sm',

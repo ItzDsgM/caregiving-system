@@ -87,6 +87,7 @@ export function TwoFactorChallengeForm() {
         <div className="mt-6">
           <Link
             href="/login"
+            transitionTypes={['nav-back']}
             className={buttonVariants({
               variant: 'primary',
               size: 'lg',
@@ -105,7 +106,9 @@ export function TwoFactorChallengeForm() {
     event.preventDefault();
     if (isSubmitting) return;
 
-    setHasSubmitted(true);
+    React.startTransition(() => {
+      setHasSubmitted(true);
+    });
     setServerError(null);
 
     if (!/^\d{6}$/.test(code)) {
@@ -152,7 +155,7 @@ export function TwoFactorChallengeForm() {
 
   const handleReturnToLogin = () => {
     clearPendingTwoFactor();
-    router.push('/login');
+    router.push('/login', { transitionTypes: ['nav-back'] });
   };
 
   return (

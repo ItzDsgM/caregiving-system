@@ -12,6 +12,7 @@ import {
   PageSkeletonTransition,
   RoleSelectorSkeleton,
 } from '@/components/ui/PageSkeletons';
+import { PageTransition } from '@/components/motion';
 
 export const metadata: Metadata = {
   title: 'Crear cuenta',
@@ -32,7 +33,7 @@ interface RoleOptionCard {
 }
 
 const ROLE_CTA_BASE_CLASS =
-  'inline-flex h-11 w-full items-center justify-center gap-2 rounded-[8px] px-5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:ring-offset-2 focus-visible:ring-offset-white';
+  'cc-pressable inline-flex h-11 w-full items-center justify-center gap-2 rounded-[8px] px-5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:ring-offset-2 focus-visible:ring-offset-white';
 
 const ROLE_OPTIONS: RoleOptionCard[] = [
   {
@@ -73,7 +74,8 @@ const ROLE_OPTIONS: RoleOptionCard[] = [
 
 export default function RegisterRoleSelectorPage() {
   return (
-    <PageSkeletonTransition skeleton={<RoleSelectorSkeleton />}>
+    <PageTransition>
+      <PageSkeletonTransition skeleton={<RoleSelectorSkeleton />}>
     <div className="mx-auto w-full max-w-3xl space-y-8">
       {/* Minimal header aligned with Design_rules A1 */}
       <div className="flex flex-col items-start justify-between gap-4 border-b border-slate-200 pb-6 sm:flex-row sm:items-center">
@@ -95,6 +97,7 @@ export default function RegisterRoleSelectorPage() {
           ¿Ya tienes cuenta?{' '}
           <Link
             href="/login"
+            transitionTypes={['nav-back']}
             className="font-semibold text-teal-700 hover:underline"
           >
             Inicia sesión
@@ -152,6 +155,7 @@ export default function RegisterRoleSelectorPage() {
               <div className="pt-2">
                 <Link
                   href={option.href}
+                  transitionTypes={['nav-forward']}
                   className={`${ROLE_CTA_BASE_CLASS} ${option.ctaToneClass}`}
                 >
                   <span>{option.ctaLabel}</span>
@@ -163,6 +167,7 @@ export default function RegisterRoleSelectorPage() {
         })}
       </div>
     </div>
-    </PageSkeletonTransition>
+      </PageSkeletonTransition>
+    </PageTransition>
   );
 }

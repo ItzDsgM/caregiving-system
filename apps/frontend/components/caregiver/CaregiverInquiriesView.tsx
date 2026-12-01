@@ -114,11 +114,13 @@ export function CaregiverInquiriesView() {
 
   const handleResponded = useCallback(
     (inquiryId: string, response: RespondContactRequestResponse) => {
-      setInquiries((prev) =>
-        sortInquiriesByPriority(
-          applyInquiryResponseUpdate(prev, inquiryId, response),
-        ),
-      );
+      React.startTransition(() => {
+        setInquiries((prev) =>
+          sortInquiriesByPriority(
+            applyInquiryResponseUpdate(prev, inquiryId, response),
+          ),
+        );
+      });
     },
     [],
   );

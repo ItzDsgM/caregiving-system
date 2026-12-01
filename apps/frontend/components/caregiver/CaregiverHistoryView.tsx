@@ -11,6 +11,7 @@ import {
   Search,
 } from 'lucide-react';
 import { Button, buttonVariants } from '@/components/ui/Button';
+import { AnimatedNumber } from '@/components/motion';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Pagination } from '@/components/ui/Pagination';
 import { StatusBadge } from '@/components/ui/StatusBadge';
@@ -202,7 +203,7 @@ export function CaregiverHistoryView() {
           </p>
         </div>
         <Link
-          href="/job-offers"
+          href="/caregiver/job-offers"
           className={buttonVariants({ variant: 'primary', size: 'md' })}
         >
           <Search className="h-4 w-4" aria-hidden />
@@ -226,7 +227,7 @@ export function CaregiverHistoryView() {
             />
           </div>
           <p className="mt-3 font-mono text-3xl font-bold tracking-tight text-slate-900 tabular-nums">
-            {summary.accumulatedDays}
+            <AnimatedNumber value={summary.accumulatedDays} />
           </p>
           <p className="mt-1 text-xs text-slate-500">
             Duración total registrada en contratos
@@ -244,7 +245,7 @@ export function CaregiverHistoryView() {
             />
           </div>
           <p className="mt-3 font-mono text-3xl font-bold tracking-tight text-slate-900 tabular-nums">
-            {summary.completedCount}
+            <AnimatedNumber value={summary.completedCount} />
           </p>
           <p className="mt-1 text-xs text-slate-500">
             Servicios finalizados satisfactoriamente
@@ -259,7 +260,7 @@ export function CaregiverHistoryView() {
             <PlayCircle className="h-4 w-4 text-emerald-600" aria-hidden />
           </div>
           <p className="mt-3 font-mono text-3xl font-bold tracking-tight text-emerald-700 tabular-nums">
-            {summary.ongoingCount}
+            <AnimatedNumber value={summary.ongoingCount} />
           </p>
           <p className="mt-1 text-xs text-slate-500">
             Contratos activos en ejecución hoy
@@ -349,7 +350,7 @@ export function CaregiverHistoryView() {
               </Button>
             ) : (
               <Link
-                href="/job-offers"
+                href="/caregiver/job-offers"
                 className={buttonVariants({ variant: 'primary', size: 'md' })}
               >
                 Explorar ofertas abiertas
@@ -404,7 +405,7 @@ export function CaregiverHistoryView() {
                         className="px-4 py-3.5 font-medium text-slate-900"
                       >
                         <Link
-                          href={`/job-offers/${item.jobOfferId}`}
+                          href={`/caregiver/job-offers/${item.jobOfferId}`}
                           className="inline-flex items-center gap-1 hover:text-teal-700"
                         >
                           <span>{item.offerTitle}</span>

@@ -79,8 +79,8 @@ const ROLE_NAV_ITEMS: Record<UserRole, SidebarNavItem[]> = {
       Icon: History,
     },
     {
-      href: '/caregivers',
-      label: 'Explorar Cuidadores',
+      href: '/client/caregivers',
+      label: 'Encontrar Cuidadores',
       Icon: Search,
     },
     {
@@ -122,7 +122,7 @@ const ROLE_NAV_ITEMS: Record<UserRole, SidebarNavItem[]> = {
       Icon: History,
     },
     {
-      href: '/job-offers',
+      href: '/caregiver/job-offers',
       label: 'Ofertas Abiertas',
       Icon: Search,
     },
@@ -172,7 +172,7 @@ const ROLE_PRIMARY_CTA: Record<
     Icon: PlusCircle,
   },
   CAREGIVER: {
-    href: '/job-offers',
+    href: '/caregiver/job-offers',
     label: 'Ver Ofertas',
     Icon: Search,
   },
@@ -195,6 +195,7 @@ const ROUTABLE_PORTAL_PATHS = new Set<string>([
   '/client/offers/create',
   '/client/inquiries',
   '/client/history',
+  '/client/caregivers',
   '/client/reviews/new',
   '/client/settings/security',
   '/caregiver/dashboard',
@@ -203,6 +204,7 @@ const ROUTABLE_PORTAL_PATHS = new Set<string>([
   '/caregiver/applications',
   '/caregiver/inquiries',
   '/caregiver/history',
+  '/caregiver/job-offers',
   '/caregiver/settings/security',
   '/admin/dashboard',
   '/admin/documents',
@@ -399,10 +401,10 @@ export function AppShell({
       <div
         aria-busy="true"
         aria-label="Cargando portal"
-        className="flex min-h-screen animate-pulse bg-[#f8fafc]"
+        className="flex min-h-dvh motion-safe:animate-pulse bg-[#f8fafc]"
       >
         {/* Sidebar skeleton */}
-        <aside className="hidden w-60 shrink-0 flex-col border-r border-slate-200 bg-white lg:flex">
+        <aside className="hidden w-60 shrink-0 flex-col border-r border-slate-200 bg-white lg:sticky lg:top-0 lg:flex lg:h-dvh">
           <div className="flex h-16 items-center gap-2.5 border-b border-slate-200 px-4">
             <div className="h-8 w-8 shrink-0 rounded-[8px] bg-slate-200" />
             <div className="space-y-1.5">
@@ -443,6 +445,9 @@ export function AppShell({
 
           {/* Dashboard cards skeleton */}
           <main className="mx-auto w-full max-w-7xl flex-1 space-y-6 px-4 py-6 sm:px-6 lg:px-8">
+            <div className="hidden" aria-hidden="true">
+              {children}
+            </div>
             <div className="space-y-2">
               <div className="h-7 w-56 rounded-[8px] bg-slate-200" />
               <div className="h-4 w-80 max-w-full rounded-[6px] bg-slate-100" />
@@ -489,7 +494,10 @@ export function AppShell({
   };
 
   const renderSidebarLinks = (collapsed: boolean, onNavigate?: () => void) => (
-    <nav aria-label="Menú de portal" className="flex-1 space-y-1 px-3 py-4">
+    <nav
+      aria-label="Menú de portal"
+      className="flex-1 space-y-1 overflow-y-auto overscroll-contain px-3 py-4"
+    >
       {navItems.map((item) => {
         const Icon = item.Icon;
         const active = isNavItemActive(item);
@@ -525,10 +533,11 @@ export function AppShell({
   );
 
   return (
-    <div className="flex min-h-screen bg-[#f8fafc]">
+    <div className="flex min-h-dvh bg-[#f8fafc]">
       {/* Desktop collapsible sidebar (240px / 64px) */}
       <aside
-        className={`hidden shrink-0 flex-col border-r border-slate-200 bg-white transition-[width] duration-200 lg:flex ${
+        style={{ viewTransitionName: 'cc-app-sidebar' }}
+        className={`hidden shrink-0 flex-col border-r border-slate-200 bg-white transition-[width] duration-200 lg:sticky lg:top-0 lg:flex lg:h-dvh ${
           sidebarCollapsed ? 'w-16' : 'w-60'
         }`}
       >
@@ -567,14 +576,15 @@ export function AppShell({
 
         {renderSidebarLinks(sidebarCollapsed)}
 
-        <div className="border-t border-slate-200 p-3">
+        <div className="shrink-0 border-t border-slate-200 p-3">
           <button
             type="button"
             onClick={() => setSidebarCollapsed((prev) => !prev)}
+            title={sidebarCollapsed ? 'Mostrar barra lateral' : 'Esconder'}
             aria-label={
               sidebarCollapsed
-                ? 'Expandir barra lateral'
-                : 'Colapsar barra lateral'
+                ? 'Mostrar barra lateral'
+                : 'Esconder barra lateral'
             }
             className={`flex w-full items-center gap-2.5 rounded-[8px] px-2.5 py-2 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 cursor-pointer ${
               sidebarCollapsed ? 'justify-center' : ''
@@ -585,7 +595,7 @@ export function AppShell({
             ) : (
               <>
                 <PanelLeftClose className="h-4 w-4 shrink-0" aria-hidden />
-                <span>Colapsar menú</span>
+                <span>Esconder</span>
               </>
             )}
           </button>
@@ -599,9 +609,9 @@ export function AppShell({
             type="button"
             aria-label="Cerrar menú lateral"
             onClick={() => setMobileDrawerPath(null)}
-            className="fixed inset-0 bg-slate-900/45 backdrop-blur-[1px]"
+            className="cc-drawer-backdrop fixed inset-0 bg-slate-900/45 backdrop-blur-[1px]"
           />
-          <aside className="relative z-10 flex w-72 max-w-[85vw] flex-col border-r border-slate-200 bg-white shadow-xl">
+          <aside className="cc-drawer-sheet relative z-10 flex w-72 max-w-[85vw] flex-col border-r border-slate-200 bg-white shadow-xl">
             <div className="flex h-16 items-center justify-between border-b border-slate-200 px-4">
               <Link
                 href={dashboardHref}
@@ -636,7 +646,10 @@ export function AppShell({
 
       {/* Main area */}
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-4 border-b border-slate-200 bg-white/95 px-4 backdrop-blur-sm sm:px-6 lg:px-8">
+        <header
+          style={{ viewTransitionName: 'cc-app-topbar' }}
+          className="sticky top-0 z-30 flex h-16 items-center justify-between gap-4 border-b border-slate-200 bg-white/95 px-4 backdrop-blur-sm sm:px-6 lg:px-8"
+        >
           <div className="flex min-w-0 items-center gap-3">
             <button
               type="button"
@@ -719,7 +732,7 @@ export function AppShell({
               </button>
 
               {isNotificationsOpen ? (
-                <div className="absolute right-0 mt-2 w-80 max-w-[calc(100vw-2rem)] rounded-[12px] border border-slate-200 bg-white p-3 shadow-xl">
+                <div className="cc-dropdown-panel absolute right-0 mt-2 w-80 max-w-[calc(100vw-2rem)] rounded-[12px] border border-slate-200 bg-white p-3 shadow-xl">
                   <div className="flex items-center justify-between border-b border-slate-100 pb-2">
                     <span className="text-xs font-semibold uppercase tracking-wide text-slate-700">
                       Recordatorios
@@ -785,7 +798,7 @@ export function AppShell({
               </button>
 
               {isUserMenuOpen ? (
-                <div className="absolute right-0 mt-2 w-64 rounded-[12px] border border-slate-200 bg-white p-2 shadow-xl">
+                <div className="cc-dropdown-panel absolute right-0 mt-2 w-64 rounded-[12px] border border-slate-200 bg-white p-2 shadow-xl">
                   <div className="border-b border-slate-100 px-3 py-2.5">
                     <p className="truncate text-sm font-semibold text-slate-900">
                       {formatFullName(user.firstName, user.lastName)}

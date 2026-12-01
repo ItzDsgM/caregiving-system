@@ -233,6 +233,8 @@ export const ROUTE_BREADCRUMB_LABELS: Record<string, string> = {
   applications: "Postulaciones",
   inquiries: "Solicitudes de Contacto",
   history: "Historial de Servicios",
+  caregivers: "Encontrar Cuidadores",
+  "job-offers": "Ofertas Abiertas",
   reviews: "Reseñas",
   new: "Nueva Reseña",
   settings: "Configuración",

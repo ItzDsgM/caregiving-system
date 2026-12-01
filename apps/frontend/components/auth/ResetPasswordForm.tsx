@@ -51,6 +51,7 @@ export function ResetPasswordForm() {
         <div className="mt-6 space-y-2.5">
           <Link
             href="/forgot-password"
+            transitionTypes={['nav-back']}
             className={buttonVariants({
               variant: 'primary',
               size: 'lg',
@@ -61,6 +62,7 @@ export function ResetPasswordForm() {
           </Link>
           <Link
             href="/login"
+            transitionTypes={['nav-back']}
             className={buttonVariants({
               variant: 'ghost',
               size: 'md',
@@ -197,6 +199,7 @@ export function ResetPasswordForm() {
             <div className="pl-6">
               <Link
                 href="/forgot-password"
+                transitionTypes={['nav-back']}
                 className="font-semibold text-teal-700 underline"
               >
                 Solicitar nuevo enlace de recuperación
@@ -221,6 +224,7 @@ export function ResetPasswordForm() {
       <div className="mt-5 text-center">
         <Link
           href="/login"
+          transitionTypes={['nav-back']}
           className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-600 transition-colors hover:text-teal-700"
         >
           <ArrowLeft className="h-4 w-4" aria-hidden />

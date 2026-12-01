@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { ViewTransition } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
@@ -10,11 +10,7 @@ import {
   Lock,
   ShieldCheck,
 } from 'lucide-react';
-import { AuthFormSkeleton } from '@/components/auth/AuthFormSkeleton';
-import {
-  AuthSplitPageSkeleton,
-  RoleSelectorSkeleton,
-} from '@/components/ui/PageSkeletons';
+import { AuthDynamicPhrases } from '@/components/auth/AuthDynamicPhrases';
 
 interface SplitMessaging {
   badge: string;
@@ -69,19 +65,6 @@ export function AuthLayoutShell({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   const pathname = usePathname();
-  const [readyPath, setReadyPath] = useState<string | null>(null);
-
-  useEffect(() => {
-    const timerId = window.setTimeout(() => {
-      setReadyPath(pathname);
-    }, 200);
-
-    return () => {
-      window.clearTimeout(timerId);
-    };
-  }, [pathname]);
-
-  const showSkeleton = readyPath !== pathname;
 
   const useSplitLayout =
     pathname === '/login' ||
@@ -89,15 +72,14 @@ export function AuthLayoutShell({
     pathname.startsWith('/register/caregiver');
 
   if (useSplitLayout) {
-    if (showSkeleton) {
-      return <AuthSplitPageSkeleton />;
-    }
-
     const messaging = getSplitMessaging(pathname);
 
     return (
-      <div className="min-h-screen bg-[#f8fafc] lg:grid lg:grid-cols-2">
-        <aside className="hidden flex-col justify-between bg-gradient-to-br from-teal-700 via-teal-800 to-slate-900 p-10 text-white lg:flex xl:p-14">
+      <div className="min-h-dvh bg-[#f8fafc] lg:grid lg:grid-cols-2">
+        <aside
+          style={{ viewTransitionName: 'cc-auth-aside' }}
+          className="hidden flex-col justify-between bg-gradient-to-br from-teal-700 via-teal-800 to-slate-900 p-10 text-white lg:sticky lg:top-0 lg:flex lg:h-dvh xl:p-14"
+        >
           <div className="flex items-center justify-between">
             <Link href="/" className="inline-flex items-center gap-3">
               <span className="inline-flex h-10 w-10 items-center justify-center rounded-[10px] bg-white/15 text-white ring-1 ring-white/25">
@@ -139,6 +121,7 @@ export function AuthLayoutShell({
                 </li>
               ))}
             </ul>
+            <AuthDynamicPhrases pathname={pathname} variant="sidebar" />
           </div>
 
           <div className="flex items-center justify-between border-t border-white/15 pt-6 text-xs text-teal-100/80">
@@ -162,14 +145,29 @@ export function AuthLayoutShell({
             </Link>
             <Link
               href="/"
-              className="ml-auto inline-flex items-center gap-1.5 rounded-[8px] px-2.5 py-1.5 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-200/60 hover:text-slate-900"
+              transitionTypes={['nav-back']}
+              className="cc-pressable ml-auto inline-flex items-center gap-1.5 rounded-[8px] px-2.5 py-1.5 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-200/60 hover:text-slate-900"
             >
               <ArrowLeft className="h-3.5 w-3.5" aria-hidden />
               Volver al inicio
             </Link>
           </div>
 
-          <div className="mx-auto my-auto w-full max-w-md py-8">{children}</div>
+          <div className="mx-auto my-auto w-full max-w-md space-y-4 py-8">
+            <div className="lg:hidden">
+              <AuthDynamicPhrases pathname={pathname} variant="compact" />
+            </div>
+            <ViewTransition
+              key={pathname}
+              enter="cc-auth-form-swap"
+              exit="cc-auth-form-swap"
+              default="none"
+            >
+              <div key={pathname} className="cc-form-card-enter">
+                {children}
+              </div>
+            </ViewTransition>
+          </div>
 
           <p className="text-center text-xs text-slate-500">
             ¿Necesitas explorar primero?{' '}
@@ -200,7 +198,8 @@ export function AuthLayoutShell({
         </Link>
         <Link
           href="/"
-          className="inline-flex items-center gap-1.5 rounded-[8px] px-3 py-1.5 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-200/70 hover:text-slate-900"
+          transitionTypes={['nav-back']}
+          className="cc-pressable inline-flex items-center gap-1.5 rounded-[8px] px-3 py-1.5 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-200/70 hover:text-slate-900"
         >
           <ArrowLeft className="h-3.5 w-3.5" aria-hidden />
           Volver al inicio
@@ -208,15 +207,21 @@ export function AuthLayoutShell({
       </header>
 
       <main
-        className={`mx-auto my-auto w-full py-10 ${
+        className={`mx-auto my-auto w-full space-y-5 py-10 ${
           isWideChooser ? 'max-w-3xl' : 'max-w-md'
         }`}
       >
-        {showSkeleton
-          ? isWideChooser
-            ? <RoleSelectorSkeleton />
-            : <AuthFormSkeleton />
-          : children}
+        <AuthDynamicPhrases pathname={pathname} variant="compact" />
+        <ViewTransition
+          key={pathname}
+          enter="cc-auth-form-swap"
+          exit="cc-auth-form-swap"
+          default="none"
+        >
+          <div key={pathname} className="cc-form-card-enter">
+            {children}
+          </div>
+        </ViewTransition>
       </main>
 
       <footer className="mx-auto w-full max-w-4xl text-center text-xs text-slate-500">
