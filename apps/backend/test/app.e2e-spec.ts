@@ -36,7 +36,9 @@ describe('CareConnect API (e2e Complete Lifecycle)', () => {
 
     dataSource = app.get(DataSource);
     try {
-      await dataSource.query('TRUNCATE TABLE "users" RESTART IDENTITY CASCADE');
+      await dataSource.query(
+        'TRUNCATE TABLE "users", "seed_executions" RESTART IDENTITY CASCADE',
+      );
     } catch {
       // ignore if empty or fresh
     }
@@ -45,7 +47,9 @@ describe('CareConnect API (e2e Complete Lifecycle)', () => {
   afterAll(async () => {
     if (dataSource?.isInitialized) {
       try {
-        await dataSource.query('TRUNCATE TABLE "users" RESTART IDENTITY CASCADE');
+        await dataSource.query(
+          'TRUNCATE TABLE "users", "seed_executions" RESTART IDENTITY CASCADE',
+        );
         const passwordHash = await bcrypt.hash('AdminSecret123!', 10);
         const userRepo = dataSource.getRepository(User);
         const admin = userRepo.create({
@@ -909,6 +913,43 @@ describe('CareConnect API (e2e Complete Lifecycle)', () => {
         .set('Authorization', `Bearer ${adminToken}`)
         .send({ role: UserRole.CLIENT })
         .expect(400);
+    });
+
+    it('GET /api/v1/seed/status - public status reports not executed before initial seed', async () => {
+      const res = await request(app.getHttpServer())
+        .get('/api/v1/seed/status')
+        .expect(200);
+
+      expect(res.body.alreadyExecuted).toBe(false);
+      expect(res.body.executedAt).toBeNull();
+    });
+
+    it('GET /api/v1/seed - public URL seeds database on first open without authentication', async () => {
+      const firstRes = await request(app.getHttpServer())
+        .get('/api/v1/seed')
+        .expect(200);
+
+      expect(firstRes.body.alreadyExecuted).toBe(false);
+      expect(firstRes.body.executed).toBe(true);
+      expect(firstRes.body.executedAt).toBeTruthy();
+      expect(firstRes.body.counts.caregivers).toBeGreaterThanOrEqual(2);
+      expect(firstRes.body.counts.clients).toBeGreaterThanOrEqual(2);
+      expect(firstRes.body.counts.jobOffers).toBeGreaterThanOrEqual(2);
+
+      const secondRes = await request(app.getHttpServer())
+        .get('/api/v1/seed')
+        .expect(200);
+
+      expect(secondRes.body.alreadyExecuted).toBe(true);
+      expect(secondRes.body.executed).toBe(false);
+      expect(secondRes.body.executedAt).toBe(firstRes.body.executedAt);
+
+      const statusRes = await request(app.getHttpServer())
+        .get('/api/v1/seed/status')
+        .expect(200);
+
+      expect(statusRes.body.alreadyExecuted).toBe(true);
+      expect(statusRes.body.executedAt).toBe(firstRes.body.executedAt);
     });
 
     it('POST /api/v1/admin/seed - non-admin should be rejected with 403 Forbidden', async () => {

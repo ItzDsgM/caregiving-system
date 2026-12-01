@@ -44,6 +44,7 @@ import type {
   PendingDocumentItem,
   PublicCaregiverDetail,
   PublicCaregiverSummary,
+  PublicSeedResponse,
   QueryHistoryParams,
   RegisterPayload,
   ResetPasswordPayload,
@@ -52,6 +53,7 @@ import type {
   Review,
   ReviewItem,
   SearchCaregiversParams,
+  SeedStatusResponse,
   TopZonesReportResponse,
   TrackedAdminUserRecord,
   TwoFactorAuthenticatePayload,
@@ -626,6 +628,24 @@ export const adminApi = {
     fetchFromApi<AdminSeedResponse>("/admin/seed", {
       method: "POST",
       body: {},
+    }),
+};
+
+export const seedApi = {
+  runIfNotExecuted: () =>
+    fetchFromApi<PublicSeedResponse>("/seed", {
+      method: "GET",
+      skipAuth: true,
+      skipUnauthorizedRedirect: true,
+      cache: "no-store",
+    }),
+
+  getStatus: () =>
+    fetchFromApi<SeedStatusResponse>("/seed/status", {
+      method: "GET",
+      skipAuth: true,
+      skipUnauthorizedRedirect: true,
+      cache: "no-store",
     }),
 };
 

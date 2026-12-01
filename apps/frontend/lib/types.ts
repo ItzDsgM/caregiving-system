@@ -703,6 +703,20 @@ export interface AdminSeedResponse {
   };
 }
 
+export interface PublicSeedResponse extends AdminSeedResponse {
+  alreadyExecuted: boolean;
+  executed: boolean;
+  seedKey: string;
+  executedAt: string;
+}
+
+export interface SeedStatusResponse {
+  alreadyExecuted: boolean;
+  seedKey: string;
+  executedAt: string | null;
+  counts: AdminSeedResponse["counts"];
+}
+
 export interface TrackedAdminUserRecord {
   id: string;
   email?: string;

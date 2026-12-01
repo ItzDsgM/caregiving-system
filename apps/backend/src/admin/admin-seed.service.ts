@@ -9,6 +9,10 @@ import { JobOffer } from '../job-offers/entities/job-offer.entity';
 import { Application } from '../applications/entities/application.entity';
 import { ContactRequest } from '../contact-requests/entities/contact-request.entity';
 import { Review } from '../reviews/entities/review.entity';
+import {
+  SeedExecution,
+  SeedExecutionSummary,
+} from './entities/seed-execution.entity';
 import { UserRole } from '../common/enums/user-role.enum';
 import { CareSpecialty } from '../common/enums/care-specialty.enum';
 import { JobOfferStatus } from '../common/enums/job-offer-status.enum';
@@ -17,13 +21,44 @@ import { ContactRequestStatus } from '../common/enums/contact-request-status.enu
 import { VerificationStatus } from '../common/enums/verification-status.enum';
 import { DocumentType } from '../common/enums/document-type.enum';
 
+export const INITIAL_SEED_KEY = 'initial-dataset-v1';
+
+const SEEDED_DEMO_EMAILS = [
+  'maria.gomez@careconnect.com',
+  'carlos.ruiz@careconnect.com',
+  'juan.perez@careconnect.com',
+  'ana.morales@careconnect.com',
+] as const;
+
+const SEEDED_OFFER_TITLES = [
+  'Cuidado de Adulto Mayor en Jornada Completa',
+  'Acompañamiento en Terapia Física y Recuperación',
+] as const;
+
+export interface PublicSeedResponse {
+  alreadyExecuted: boolean;
+  executed: boolean;
+  seedKey: string;
+  executedAt: string;
+  message: string;
+  counts: SeedExecutionSummary;
+}
+
+export interface SeedStatusResponse {
+  alreadyExecuted: boolean;
+  seedKey: string;
+  executedAt: string | null;
+  counts: SeedExecutionSummary;
+}
+
 /**
  * Lifecycle and administrative service that seeds initial records into PostgreSQL.
- * Powers automated boot initialization and on-demand database seeding via endpoint and CLI script.
+ * Powers automated boot initialization, public idempotent URL seeding, and on-demand CLI/admin seeding.
  */
 @Injectable()
 export class AdminSeedService implements OnApplicationBootstrap {
   private readonly logger = new Logger(AdminSeedService.name);
+  private seedOperationLock: Promise<void> = Promise.resolve();
 
   constructor(
     @InjectRepository(User)
@@ -372,19 +407,224 @@ export class AdminSeedService implements OnApplicationBootstrap {
     const totalContacts = await contactRepo.count();
     const totalReviews = await reviewRepo.count();
 
+    const counts: SeedExecutionSummary = {
+      users: totalUsers,
+      caregivers: 2,
+      clients: 2,
+      jobOffers: totalOffers,
+      applications: totalApps,
+      contactRequests: totalContacts,
+      reviews: totalReviews,
+    };
+
+    await this.recordSeedExecution(counts);
+
     this.logger.log('Database seeding completed successfully.');
 
     return {
       message: 'Initial dataset seeded successfully',
-      counts: {
-        users: totalUsers,
-        caregivers: 2,
-        clients: 2,
-        jobOffers: totalOffers,
-        applications: totalApps,
-        contactRequests: totalContacts,
-        reviews: totalReviews,
-      },
+      counts,
     };
+  }
+
+  /**
+   * Read-only verification of whether the initial dataset seed has already been executed.
+   */
+  async getSeedStatus(): Promise<SeedStatusResponse> {
+    const seedExecutionRepo = this.dataSource.getRepository(SeedExecution);
+    const existingExecution = await seedExecutionRepo.findOne({
+      where: { seedKey: INITIAL_SEED_KEY },
+    });
+
+    const counts = await this.getCurrentCounts();
+
+    if (existingExecution) {
+      return {
+        alreadyExecuted: true,
+        seedKey: INITIAL_SEED_KEY,
+        executedAt: this.formatExecutedAt(existingExecution.executedAt),
+        counts,
+      };
+    }
+
+    const legacySeeded = await this.hasLegacySeededDataset();
+    return {
+      alreadyExecuted: legacySeeded,
+      seedKey: INITIAL_SEED_KEY,
+      executedAt: null,
+      counts,
+    };
+  }
+
+  /**
+   * Public idempotent entry point for one-click / browser-URL database seeding.
+   * Verifies first whether the seed has already been executed; if not, populates
+   * the database and persists an execution marker in `seed_executions`.
+   * Serializes concurrent calls to guarantee single execution.
+   */
+  async seedIfNotExecuted(): Promise<PublicSeedResponse> {
+    let releaseLock!: () => void;
+    const previousLock = this.seedOperationLock;
+    this.seedOperationLock = new Promise<void>((resolve) => {
+      releaseLock = resolve;
+    });
+
+    await previousLock;
+    try {
+      return await this.runIdempotentSeedCheck();
+    } finally {
+      releaseLock();
+    }
+  }
+
+  private async runIdempotentSeedCheck(): Promise<PublicSeedResponse> {
+    const seedExecutionRepo = this.dataSource.getRepository(SeedExecution);
+    const existingExecution = await seedExecutionRepo.findOne({
+      where: { seedKey: INITIAL_SEED_KEY },
+    });
+
+    if (existingExecution) {
+      this.logger.log(
+        `Public seed skipped: "${INITIAL_SEED_KEY}" was already executed.`,
+      );
+      const counts = await this.getCurrentCounts();
+      return {
+        alreadyExecuted: true,
+        executed: false,
+        seedKey: INITIAL_SEED_KEY,
+        executedAt: this.formatExecutedAt(existingExecution.executedAt),
+        message:
+          'Database seed has already been executed previously. No changes were made.',
+        counts,
+      };
+    }
+
+    const legacySeeded = await this.hasLegacySeededDataset();
+    if (legacySeeded) {
+      this.logger.log(
+        `Public seed skipped: legacy seeded dataset detected. Synchronizing "${INITIAL_SEED_KEY}" marker.`,
+      );
+      const counts = await this.getCurrentCounts();
+      const recorded = await this.recordSeedExecution(counts);
+      return {
+        alreadyExecuted: true,
+        executed: false,
+        seedKey: INITIAL_SEED_KEY,
+        executedAt: this.formatExecutedAt(recorded.executedAt),
+        message:
+          'Database seed was already executed previously. Execution marker synchronized and no changes were made.',
+        counts,
+      };
+    }
+
+    await this.seedDatabase();
+    const counts = await this.getCurrentCounts();
+    const execution = await this.recordSeedExecution(counts);
+
+    return {
+      alreadyExecuted: false,
+      executed: true,
+      seedKey: INITIAL_SEED_KEY,
+      executedAt: this.formatExecutedAt(execution.executedAt),
+      message: 'Database seeded successfully on first execution.',
+      counts,
+    };
+  }
+
+  private async hasLegacySeededDataset(): Promise<boolean> {
+    const userRepo = this.dataSource.getRepository(User);
+    const jobOfferRepo = this.dataSource.getRepository(JobOffer);
+
+    const [demoUsers, demoOffers] = await Promise.all([
+      Promise.all(
+        SEEDED_DEMO_EMAILS.map((email) =>
+          userRepo.findOne({ where: { email } }),
+        ),
+      ),
+      Promise.all(
+        SEEDED_OFFER_TITLES.map((title) =>
+          jobOfferRepo.findOne({ where: { title } }),
+        ),
+      ),
+    ]);
+
+    return (
+      demoUsers.every((user) => user !== null) &&
+      demoOffers.every((offer) => offer !== null)
+    );
+  }
+
+  private async getCurrentCounts(): Promise<SeedExecutionSummary> {
+    const userRepo = this.dataSource.getRepository(User);
+    const jobOfferRepo = this.dataSource.getRepository(JobOffer);
+    const appRepo = this.dataSource.getRepository(Application);
+    const contactRepo = this.dataSource.getRepository(ContactRequest);
+    const reviewRepo = this.dataSource.getRepository(Review);
+
+    const [
+      users,
+      caregivers,
+      clients,
+      jobOffers,
+      applications,
+      contactRequests,
+      reviews,
+    ] = await Promise.all([
+      userRepo.count(),
+      userRepo.count({ where: { role: UserRole.CAREGIVER } }),
+      userRepo.count({ where: { role: UserRole.CLIENT } }),
+      jobOfferRepo.count(),
+      appRepo.count(),
+      contactRepo.count(),
+      reviewRepo.count(),
+    ]);
+
+    return {
+      users,
+      caregivers,
+      clients,
+      jobOffers,
+      applications,
+      contactRequests,
+      reviews,
+    };
+  }
+
+  private async recordSeedExecution(
+    counts: SeedExecutionSummary,
+  ): Promise<SeedExecution> {
+    const seedExecutionRepo = this.dataSource.getRepository(SeedExecution);
+    const existing = await seedExecutionRepo.findOne({
+      where: { seedKey: INITIAL_SEED_KEY },
+    });
+    if (existing) {
+      return existing;
+    }
+
+    try {
+      const execution = seedExecutionRepo.create({
+        seedKey: INITIAL_SEED_KEY,
+        summary: counts,
+      });
+      return await seedExecutionRepo.save(execution);
+    } catch (error) {
+      const concurrentRecord = await seedExecutionRepo.findOne({
+        where: { seedKey: INITIAL_SEED_KEY },
+      });
+      if (concurrentRecord) {
+        return concurrentRecord;
+      }
+      throw error;
+    }
+  }
+
+  private formatExecutedAt(value?: Date | string | null): string {
+    if (value instanceof Date) {
+      return value.toISOString();
+    }
+    if (typeof value === 'string' && value.length > 0) {
+      return value;
+    }
+    return new Date().toISOString();
   }
 }

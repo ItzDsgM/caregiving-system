@@ -4,9 +4,11 @@ import { CaregiverDocument } from '../caregiver-profiles/entities/caregiver-docu
 import { CaregiverProfile } from '../caregiver-profiles/entities/caregiver-profile.entity';
 import { User } from '../users/entities/user.entity';
 import { JobOffer } from '../job-offers/entities/job-offer.entity';
+import { SeedExecution } from './entities/seed-execution.entity';
 import { AdminService } from './admin.service';
 import { AdminController } from './admin.controller';
 import { AdminSeedService } from './admin-seed.service';
+import { SeedController } from './seed.controller';
 
 @Module({
   imports: [
@@ -15,9 +17,10 @@ import { AdminSeedService } from './admin-seed.service';
       CaregiverProfile,
       User,
       JobOffer,
+      SeedExecution,
     ]),
   ],
-  controllers: [AdminController],
+  controllers: [AdminController, SeedController],
   providers: [AdminService, AdminSeedService],
   exports: [AdminService, AdminSeedService],
 })

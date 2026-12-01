@@ -13,6 +13,7 @@ import { JobOffer } from './job-offers/entities/job-offer.entity';
 import { Application } from './applications/entities/application.entity';
 import { ContactRequest } from './contact-requests/entities/contact-request.entity';
 import { Review } from './reviews/entities/review.entity';
+import { SeedExecution } from './admin/entities/seed-execution.entity';
 import { UsersModule } from './users/users.module';
 import { AuthModule } from './auth/auth.module';
 import { CaregiversModule } from './caregivers/caregivers.module';
@@ -76,6 +77,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
             Application,
             ContactRequest,
             Review,
+            SeedExecution,
           ],
           synchronize:
             configService.get<string>('DB_SYNCHRONIZE') != null
