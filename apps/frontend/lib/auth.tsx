@@ -11,6 +11,7 @@ import React, {
 } from "react";
 import {
   authApi,
+  registerBannedHandler,
   registerUnauthorizedHandler,
   usersApi,
 } from "./api";
@@ -18,6 +19,8 @@ import {
   AUTH_COOKIE_NAME,
   AUTH_TOKEN_STORAGE_KEY,
   AUTH_USER_STORAGE_KEY,
+  BANNED_FALLBACK_MESSAGE,
+  BANNED_NOTICE_STORAGE_KEY,
   PENDING_2FA_STORAGE_KEY,
   ROLE_HOME_ROUTES,
 } from "./constants";
@@ -42,6 +45,8 @@ export interface AuthContextValue {
   isLoading: boolean;
   isAuthenticated: boolean;
   pendingTwoFactor: PendingTwoFactorSession | null;
+  bannedNotice: string | null;
+  clearBannedNotice: () => void;
   login: (payload: LoginPayload) => Promise<LoginResponse>;
   completeTwoFactorLogin: (
     payload: TwoFactorAuthenticatePayload,
@@ -180,6 +185,29 @@ function writePending2FA(session: PendingTwoFactorSession | null): void {
   }
 }
 
+function readBannedNotice(): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.sessionStorage.getItem(BANNED_NOTICE_STORAGE_KEY);
+    return raw?.trim() ? raw : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeBannedNotice(message: string | null): void {
+  if (typeof window === "undefined") return;
+  try {
+    if (!message) {
+      window.sessionStorage.removeItem(BANNED_NOTICE_STORAGE_KEY);
+    } else {
+      window.sessionStorage.setItem(BANNED_NOTICE_STORAGE_KEY, message);
+    }
+  } catch {
+    // Ignore storage issues
+  }
+}
+
 export function isTwoFactorChallengeResponse(
   res: LoginResponse,
 ): res is Extract<LoginResponse, { isTwoFactorRequired: true }> {
@@ -191,6 +219,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [token, setToken] = useState<string | null>(null);
   const [pendingTwoFactor, setPendingTwoFactor] =
     useState<PendingTwoFactorSession | null>(null);
+  const [bannedNotice, setBannedNotice] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const isLoggingOutRef = useRef(false);
 
@@ -263,7 +292,25 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
     });
 
-    return () => registerUnauthorizedHandler(null);
+    registerBannedHandler((message) => {
+      if (isLoggingOutRef.current) return;
+      const resolvedMsg = message?.trim() || BANNED_FALLBACK_MESSAGE;
+      clearStoredAuthSession();
+      writeBannedNotice(resolvedMsg);
+      setToken(null);
+      setUserState(null);
+      setPendingTwoFactor(null);
+      setBannedNotice(resolvedMsg);
+      if (typeof window !== "undefined" && window.location.pathname !== "/login") {
+        // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- Hard reload clears cached Next 16 Activity state when account is banned mid-session
+        window.location.assign("/login?banned=1");
+      }
+    });
+
+    return () => {
+      registerUnauthorizedHandler(null);
+      registerBannedHandler(null);
+    };
   }, []);
 
   useEffect(() => {
@@ -273,6 +320,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const storedPending = readPending2FA();
       if (active && storedPending) {
         setPendingTwoFactor(storedPending);
+      }
+
+      const storedBannedNotice = readBannedNotice();
+      if (active && storedBannedNotice) {
+        setBannedNotice(storedBannedNotice);
       }
 
       const storedToken = readStoredToken();
@@ -329,9 +381,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const persistLoginSuccess = useCallback((res: LoginSuccessResponse) => {
     writeStoredSession(res.access_token, res.user);
     writePending2FA(null);
+    writeBannedNotice(null);
     setPendingTwoFactor(null);
+    setBannedNotice(null);
     setToken(res.access_token);
     setUserState(res.user);
+  }, []);
+
+  const clearBannedNotice = useCallback(() => {
+    writeBannedNotice(null);
+    setBannedNotice(null);
   }, []);
 
   const login = useCallback(
@@ -396,6 +455,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       isLoading,
       isAuthenticated: Boolean(token && user),
       pendingTwoFactor,
+      bannedNotice,
+      clearBannedNotice,
       login,
       completeTwoFactorLogin,
       clearPendingTwoFactor,
@@ -409,6 +470,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       token,
       isLoading,
       pendingTwoFactor,
+      bannedNotice,
+      clearBannedNotice,
       login,
       completeTwoFactorLogin,
       clearPendingTwoFactor,

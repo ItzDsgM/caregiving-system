@@ -24,6 +24,7 @@ import {
   generateOtpauthUrl,
 } from './utils/totp.util';
 import { UserRole } from '../common/enums/user-role.enum';
+import { ACCOUNT_BANNED_MESSAGE } from '../common/constants/messages';
 import { User } from '../users/entities/user.entity';
 import { CaregiverProfile } from '../caregiver-profiles/entities/caregiver-profile.entity';
 import { JwtPayload } from '../common/interfaces/jwt-payload.interface';
@@ -195,7 +196,7 @@ export class AuthService {
     }
 
     if (!user.isActive) {
-      throw new ForbiddenException('Usuario suspendido o inactivo');
+      throw new ForbiddenException(ACCOUNT_BANNED_MESSAGE);
     }
 
     if (user.lastLogoutAt) {
@@ -357,7 +358,7 @@ export class AuthService {
     }
 
     if (!user.isActive) {
-      throw new ForbiddenException('Usuario suspendido o inactivo');
+      throw new ForbiddenException(ACCOUNT_BANNED_MESSAGE);
     }
 
     if (dto.challengeToken) {

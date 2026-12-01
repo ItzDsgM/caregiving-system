@@ -31,6 +31,7 @@ import {
   extractErrorMessage,
 } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
+import { VERIFICATION_REJECTED_FALLBACK_MESSAGE } from '@/lib/constants';
 import {
   formatCOP,
   formatFullName,
@@ -204,6 +205,18 @@ export function CaregiverDashboardView() {
   }
 
   const ratingValue = toNumeric(profile.ratingAverage, 0);
+  const isVerified = Boolean(
+    profile.isDocumentVerified || profile.verificationStatus === 'APPROVED',
+  );
+  const isVerificationRejected =
+    !isVerified &&
+    Boolean(
+      profile.verificationStatus === 'REJECTED' ||
+        (profile.verificationStatus !== 'PENDING' &&
+          verification.rejectedRequiredCount > 0),
+    );
+  const rejectionMessage =
+    profile.verificationMessage?.trim() || VERIFICATION_REJECTED_FALLBACK_MESSAGE;
 
   return (
     <div className="space-y-6">
@@ -267,7 +280,7 @@ export function CaregiverDashboardView() {
           aria-label="Estado de verificación de confianza"
           className="lg:col-span-12"
         >
-          {profile.isDocumentVerified ? (
+          {isVerified ? (
             <div className="flex flex-col gap-4 rounded-[12px] border border-emerald-200 bg-emerald-50/80 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
               <div className="flex items-start gap-4">
                 <span className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
@@ -278,7 +291,7 @@ export function CaregiverDashboardView() {
                     <BadgeVerified
                       verified={true}
                       size="md"
-                      label="Insignia Activa"
+                      label="Cuenta Verificada"
                     />
                     <span className="font-mono text-xs font-semibold text-emerald-800 tabular-nums">
                       2/2 obligatorios aprobados
@@ -309,40 +322,68 @@ export function CaregiverDashboardView() {
                   className={buttonVariants({ variant: 'outline', size: 'sm' })}
                 >
                   <FileCheck2 className="h-4 w-4" aria-hidden />
-                  Mis documentos
+                  Ver mis documentos
                 </Link>
               </div>
             </div>
           ) : (
-            <div className="flex flex-col gap-5 rounded-[12px] border border-amber-200 bg-amber-50/85 p-5 lg:flex-row lg:items-center lg:justify-between sm:p-6">
+            <div
+              role={isVerificationRejected ? 'alert' : undefined}
+              className={`flex flex-col gap-5 rounded-[12px] border p-5 lg:flex-row lg:items-center lg:justify-between sm:p-6 ${
+                isVerificationRejected
+                  ? 'border-rose-300 bg-rose-50/90'
+                  : 'border-amber-200 bg-amber-50/85'
+              }`}
+            >
               <div className="flex items-start gap-4">
-                <span className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-amber-100 text-amber-700">
+                <span
+                  className={`inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-full ${
+                    isVerificationRejected
+                      ? 'bg-rose-100 text-rose-600'
+                      : 'bg-amber-100 text-amber-700'
+                  }`}
+                >
                   <ShieldAlert className="h-6 w-6" aria-hidden />
                 </span>
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2.5">
                     <BadgeVerified
-                      status={
-                        verification.rejectedRequiredCount > 0
-                          ? 'REJECTED'
-                          : 'PENDING'
-                      }
+                      status={isVerificationRejected ? 'REJECTED' : 'PENDING'}
                       size="md"
-                      label="Verificación Pendiente"
+                      label={
+                        isVerificationRejected
+                          ? 'Verificación no aprobada'
+                          : 'Verificación Pendiente'
+                      }
                     />
-                    <span className="font-mono text-xs font-semibold text-amber-900 tabular-nums">
+                    <span
+                      className={`font-mono text-xs font-semibold tabular-nums ${
+                        isVerificationRejected ? 'text-rose-900' : 'text-amber-900'
+                      }`}
+                    >
                       {verification.approvedRequiredCount}/
                       {verification.totalRequiredCount} aprobados
                     </span>
                   </div>
-                  <h2 className="mt-2 text-base font-semibold text-amber-950">
-                    Activa tu insignia de confianza subiendo tus 2 documentos
-                    obligatorios
+                  <h2
+                    className={`mt-2 text-base font-semibold ${
+                      isVerificationRejected ? 'text-rose-950' : 'text-amber-950'
+                    }`}
+                  >
+                    {isVerificationRejected
+                      ? 'La verificación no pasó'
+                      : 'Activa tu insignia de confianza subiendo tus documentos (opcional)'}
                   </h2>
-                  <p className="mt-1 text-sm text-amber-900/85">
-                    Necesitas aprobación de tu Cédula de Ciudadanía y
-                    Certificado de Antecedentes Judiciales para destacar como
-                    cuidador verificado.
+                  <p
+                    className={`mt-1 text-sm ${
+                      isVerificationRejected
+                        ? 'text-rose-900'
+                        : 'text-amber-900/85'
+                    }`}
+                  >
+                    {isVerificationRejected
+                      ? rejectionMessage
+                      : 'Necesitas aprobación de tu Cédula de Ciudadanía y Certificado de Antecedentes Judiciales para destacar como cuidador verificado.'}
                   </p>
 
                   <div className="mt-3 flex flex-wrap items-center gap-3">
@@ -385,12 +426,14 @@ export function CaregiverDashboardView() {
                 <Link
                   href="/caregiver/documents"
                   className={buttonVariants({
-                    variant: 'primary',
+                    variant: isVerificationRejected ? 'danger' : 'primary',
                     size: 'md',
                   })}
                 >
                   <FileCheck2 className="h-4 w-4" aria-hidden />
-                  Completar Documentación
+                  {isVerificationRejected
+                    ? 'Revisar y subir documentos'
+                    : 'Subir documentos'}
                 </Link>
               </div>
             </div>

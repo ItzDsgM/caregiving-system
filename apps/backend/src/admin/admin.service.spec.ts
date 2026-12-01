@@ -1,6 +1,8 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { Repository, DataSource, QueryRunner } from 'typeorm';
+import * as fs from 'fs';
+import * as path from 'path';
 import {
   BadRequestException,
   ConflictException,
@@ -13,9 +15,11 @@ import { CaregiverProfile } from '../caregiver-profiles/entities/caregiver-profi
 import { User } from '../users/entities/user.entity';
 import { JobOffer } from '../job-offers/entities/job-offer.entity';
 import { VerificationStatus } from '../common/enums/verification-status.enum';
+import { CaregiverVerificationStatus } from '../common/enums/caregiver-verification-status.enum';
 import { DocumentType } from '../common/enums/document-type.enum';
 import { UserRole } from '../common/enums/user-role.enum';
 import { JobOfferStatus } from '../common/enums/job-offer-status.enum';
+import { VERIFICATION_REJECTED_DEFAULT_MESSAGE } from '../common/constants/messages';
 
 describe('AdminService', () => {
   let service: AdminService;
@@ -88,6 +92,7 @@ describe('AdminService', () => {
     };
 
     profileRepo = {
+      find: jest.fn().mockResolvedValue([]),
       findOne: jest.fn(),
       create: jest.fn().mockImplementation((dto) => dto as CaregiverProfile),
       save: jest.fn().mockImplementation(async (p) => p as CaregiverProfile),
@@ -98,6 +103,7 @@ describe('AdminService', () => {
       findOne: jest.fn(),
       count: jest.fn().mockResolvedValue(2),
       save: jest.fn().mockImplementation(async (user) => user as User),
+      createQueryBuilder: jest.fn(),
     };
 
     jobOfferRepo = {
@@ -213,6 +219,8 @@ describe('AdminService', () => {
       );
       expect(profileRepo.update).toHaveBeenCalledWith('profile-uuid-1', {
         isDocumentVerified: true,
+        verificationStatus: CaregiverVerificationStatus.APPROVED,
+        verificationMessage: null,
       });
       expect(result.verificationStatus).toBe(VerificationStatus.APPROVED);
     });
@@ -233,6 +241,8 @@ describe('AdminService', () => {
       );
       expect(profileRepo.update).toHaveBeenCalledWith('profile-uuid-1', {
         isDocumentVerified: false,
+        verificationStatus: CaregiverVerificationStatus.REJECTED,
+        verificationMessage: `${VERIFICATION_REJECTED_DEFAULT_MESSAGE} Motivo: Document is illegible, please upload a clearer scan.`,
       });
       expect(result.verificationStatus).toBe(VerificationStatus.REJECTED);
     });
@@ -258,6 +268,8 @@ describe('AdminService', () => {
       expect(documentRepo.save).toHaveBeenCalled();
       expect(profileRepo.update).toHaveBeenCalledWith('profile-uuid-1', {
         isDocumentVerified: false,
+        verificationStatus: CaregiverVerificationStatus.REJECTED,
+        verificationMessage: `${VERIFICATION_REJECTED_DEFAULT_MESSAGE} Motivo: Document invalid upon review.`,
       });
       expect(result.verificationStatus).toBe(VerificationStatus.REJECTED);
     });
@@ -605,6 +617,188 @@ describe('AdminService', () => {
           role: UserRole.CLIENT,
         }),
       ).rejects.toThrow(NotFoundException);
+    });
+  });
+
+  describe('updateUserStatus - self-ban protection', () => {
+    it('should reject when admin tries to block their own account', async () => {
+      (userRepo.findOne as jest.Mock).mockResolvedValue({ ...mockAdminUser });
+
+      await expect(
+        service.updateUserStatus(
+          mockAdminUser.id,
+          { isActive: false, suspensionReason: 'Self ban test' },
+          mockAdminUser.id,
+        ),
+      ).rejects.toThrow(ForbiddenException);
+    });
+  });
+
+  describe('getVerifications & reviewCaregiverVerification', () => {
+    it('should list caregiver verifications sorted PENDING -> REJECTED -> APPROVED', async () => {
+      (profileRepo.find as jest.Mock).mockResolvedValue([
+        {
+          id: 'p-approved',
+          userId: 'u-approved',
+          isDocumentVerified: true,
+          verificationStatus: CaregiverVerificationStatus.APPROVED,
+          verificationMessage: null,
+          user: { id: 'u-approved', firstName: 'Maria', lastName: 'Gomez', email: 'm@x.com', isActive: true },
+          documents: [{ id: 'd1', documentType: DocumentType.ID_CARD, fileUrl: '/uploads/documents/m.pdf', verificationStatus: VerificationStatus.APPROVED }],
+        },
+        {
+          id: 'p-unverified',
+          userId: 'u-unverified',
+          isDocumentVerified: false,
+          verificationStatus: CaregiverVerificationStatus.UNVERIFIED,
+          verificationMessage: null,
+          user: { id: 'u-unverified', firstName: 'NoDocs', lastName: 'User', email: 'n@x.com', isActive: true },
+          documents: [],
+        },
+        {
+          id: 'p-pending',
+          userId: 'u-pending',
+          isDocumentVerified: false,
+          verificationStatus: CaregiverVerificationStatus.PENDING,
+          verificationMessage: null,
+          user: { id: 'u-pending', firstName: 'Carlos', lastName: 'Ruiz', email: 'c@x.com', isActive: true },
+          documents: [{ id: 'd2', documentType: DocumentType.ID_CARD, fileUrl: '/uploads/documents/c.pdf', verificationStatus: VerificationStatus.PENDING }],
+        },
+      ]);
+
+      const result = await service.getVerifications('ALL');
+
+      expect(result).toHaveLength(2);
+      expect(result[0].caregiverProfileId).toBe('p-pending');
+      expect(result[1].caregiverProfileId).toBe('p-approved');
+    });
+
+    it('should approve (Permitir) caregiver verification and mark documents APPROVED', async () => {
+      const pendingDoc = { ...mockDocument, verificationStatus: VerificationStatus.PENDING };
+      (profileRepo.findOne as jest.Mock).mockResolvedValue({
+        ...mockProfile,
+        documents: [pendingDoc],
+      });
+
+      const result = await service.reviewCaregiverVerification('profile-uuid-1', {
+        status: VerificationStatus.APPROVED,
+      });
+
+      expect(result.isDocumentVerified).toBe(true);
+      expect(result.verificationStatus).toBe(CaregiverVerificationStatus.APPROVED);
+      expect(result.verificationMessage).toBeNull();
+      expect(documentRepo.save).toHaveBeenCalledWith(
+        expect.arrayContaining([
+          expect.objectContaining({ verificationStatus: VerificationStatus.APPROVED }),
+        ]),
+      );
+    });
+
+    it('should reject approving caregiver with no uploaded documents', async () => {
+      (profileRepo.findOne as jest.Mock).mockResolvedValue({
+        ...mockProfile,
+        documents: [],
+      });
+
+      await expect(
+        service.reviewCaregiverVerification('profile-uuid-1', {
+          status: VerificationStatus.APPROVED,
+        }),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('should deny (No permitir) caregiver verification with default Spanish message when adminNotes omitted', async () => {
+      const pendingDoc = { ...mockDocument, verificationStatus: VerificationStatus.PENDING };
+      (profileRepo.findOne as jest.Mock).mockResolvedValue({
+        ...mockProfile,
+        documents: [pendingDoc],
+      });
+
+      const result = await service.reviewCaregiverVerification('profile-uuid-1', {
+        status: VerificationStatus.REJECTED,
+      });
+
+      expect(result.isDocumentVerified).toBe(false);
+      expect(result.verificationStatus).toBe(CaregiverVerificationStatus.REJECTED);
+      expect(result.verificationMessage).toBe(VERIFICATION_REJECTED_DEFAULT_MESSAGE);
+      expect(documentRepo.save).toHaveBeenCalledWith(
+        expect.arrayContaining([
+          expect.objectContaining({
+            verificationStatus: VerificationStatus.REJECTED,
+            adminNotes: VERIFICATION_REJECTED_DEFAULT_MESSAGE,
+          }),
+        ]),
+      );
+    });
+  });
+
+  describe('getDocumentForDownload', () => {
+    it('should return filePath, contentType, and sanitized filename for valid document', async () => {
+      const dir = path.resolve('./uploads/documents');
+      fs.mkdirSync(dir, { recursive: true });
+      const filename = `dl-test-${Date.now()}.pdf`;
+      const fullPath = path.join(dir, filename);
+      fs.writeFileSync(fullPath, '%PDF-1.4\n%%EOF');
+
+      try {
+        (documentRepo.findOne as jest.Mock).mockResolvedValue({
+          ...mockDocument,
+          fileUrl: `/uploads/documents/${filename}`,
+          originalName: 'mi_cedula.pdf',
+          mimeType: 'application/pdf',
+        });
+
+        const result = await service.getDocumentForDownload('doc-uuid-1');
+
+        expect(result.filePath).toBe(fullPath);
+        expect(result.contentType).toBe('application/pdf');
+        expect(result.filename).toBe('mi_cedula.pdf');
+      } finally {
+        if (fs.existsSync(fullPath)) fs.unlinkSync(fullPath);
+      }
+    });
+
+    it('should throw NotFoundException if document file is missing on disk', async () => {
+      (documentRepo.findOne as jest.Mock).mockResolvedValue({
+        ...mockDocument,
+        fileUrl: '/uploads/documents/non-existent-file.pdf',
+      });
+
+      await expect(service.getDocumentForDownload('doc-uuid-1')).rejects.toThrow(
+        NotFoundException,
+      );
+    });
+  });
+
+  describe('getUsers', () => {
+    it('should query users with filters and return paginated sanitized results', async () => {
+      const qb = {
+        leftJoinAndSelect: jest.fn().mockReturnThis(),
+        andWhere: jest.fn().mockReturnThis(),
+        orderBy: jest.fn().mockReturnThis(),
+        skip: jest.fn().mockReturnThis(),
+        take: jest.fn().mockReturnThis(),
+        getManyAndCount: jest.fn().mockResolvedValue([[mockClientUser, mockCaregiverUser], 2]),
+      };
+      (userRepo.createQueryBuilder as jest.Mock).mockReturnValue(qb);
+
+      const result = await service.getUsers({
+        role: UserRole.CLIENT,
+        isActive: true,
+        search: 'carlos',
+        page: 1,
+        limit: 50,
+      });
+
+      expect(qb.andWhere).toHaveBeenCalledTimes(3);
+      expect(result.data).toHaveLength(2);
+      expect(result.meta).toEqual({
+        totalItems: 2,
+        itemCount: 2,
+        itemsPerPage: 50,
+        totalPages: 1,
+        currentPage: 1,
+      });
     });
   });
 });

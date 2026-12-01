@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import {
-  ExternalLink,
+  Download,
   FileText,
   FileWarning,
   Loader2,
@@ -11,71 +11,126 @@ import {
   ZoomOut,
 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
+import { useToast } from '@/components/ui/ToastRegion';
+import { adminApi, ApiError } from '@/lib/api';
 import { DOCUMENT_TYPE_LABELS } from '@/lib/constants';
 import {
   formatDate,
   isImageDocumentUrl,
   isPdfDocumentUrl,
-  resolveDocumentUrl,
 } from '@/lib/format';
-import type { PendingDocumentItem } from '@/lib/types';
+import type { DocumentType } from '@/lib/types';
+
+export interface PreviewableDocument {
+  id: string;
+  documentType: DocumentType;
+  fileUrl: string;
+  originalName?: string | null;
+  mimeType?: string | null;
+  createdAt: string;
+}
 
 export interface DocumentPreviewPaneProps {
-  doc: PendingDocumentItem;
+  doc: PreviewableDocument;
+  caregiverName: string;
 }
 
 type PreviewStatus = 'loading' | 'ready' | 'unavailable';
 
-interface DocumentPreviewInnerProps {
-  doc: PendingDocumentItem;
-  onRetry: () => void;
+function extractFallbackName(doc: PreviewableDocument): string {
+  if (doc.originalName?.trim()) return doc.originalName.trim();
+  const parts = doc.fileUrl.split('/').filter(Boolean);
+  return parts[parts.length - 1] || `documento-${doc.id}`;
+}
+
+function detectFileKind(
+  contentType: string,
+  doc: PreviewableDocument,
+): 'image' | 'pdf' | 'other' {
+  const mime = (contentType || doc.mimeType || '').toLowerCase();
+  if (mime.includes('pdf')) return 'pdf';
+  if (mime.startsWith('image/')) return 'image';
+  if (isPdfDocumentUrl(doc.originalName) || isPdfDocumentUrl(doc.fileUrl)) {
+    return 'pdf';
+  }
+  if (isImageDocumentUrl(doc.originalName) || isImageDocumentUrl(doc.fileUrl)) {
+    return 'image';
+  }
+  return 'other';
 }
 
 function DocumentPreviewInner({
   doc,
+  caregiverName,
   onRetry,
-}: Readonly<DocumentPreviewInnerProps>) {
+}: Readonly<{
+  doc: PreviewableDocument;
+  caregiverName: string;
+  onRetry: () => void;
+}>) {
+  const toast = useToast();
   const [zoom, setZoom] = useState(100);
   const [rotation, setRotation] = useState(0);
+  const [isDownloading, setIsDownloading] = useState(false);
 
-  const resolvedUrl = resolveDocumentUrl(doc.fileUrl);
-  const isImage = isImageDocumentUrl(doc.fileUrl);
-  const isPdf = isPdfDocumentUrl(doc.fileUrl);
-
-  const [status, setStatus] = useState<PreviewStatus>(() => {
-    if (!resolvedUrl || (!isImage && !isPdf)) return 'unavailable';
-    return 'loading';
-  });
+  const [status, setStatus] = useState<PreviewStatus>('loading');
+  const [blobUrl, setBlobUrl] = useState<string | null>(null);
+  const [fileKind, setFileKind] = useState<'image' | 'pdf' | 'other'>('other');
+  const [errorReason, setErrorReason] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!resolvedUrl || !isPdf) {
-      return;
-    }
-
-    // For PDFs, verify availability via HEAD so iframes don't render raw 404 JSON envelopes.
     let active = true;
-    const controller = new AbortController();
+    let createdUrl: string | null = null;
 
-    fetch(resolvedUrl, { method: 'HEAD', signal: controller.signal })
-      .then((res) => {
+    adminApi
+      .fetchDocumentBlob(doc.id, extractFallbackName(doc))
+      .then(({ blob, contentType }) => {
         if (!active) return;
-        const contentType = res.headers.get('content-type') || '';
-        if (!res.ok || contentType.includes('application/json')) {
+        const kind = detectFileKind(contentType, doc);
+        setFileKind(kind);
+        if (kind === 'other') {
           setStatus('unavailable');
+          setErrorReason('El archivo requiere descarga para visualizarse.');
           return;
         }
+        createdUrl = URL.createObjectURL(blob);
+        setBlobUrl(createdUrl);
         setStatus('ready');
+        setErrorReason(null);
       })
-      .catch(() => {
+      .catch((err: unknown) => {
         if (!active) return;
         setStatus('unavailable');
+        setErrorReason(
+          err instanceof ApiError
+            ? err.message
+            : 'No pudimos obtener el archivo desde el servidor.',
+        );
       });
 
     return () => {
       active = false;
-      controller.abort();
+      if (createdUrl) {
+        URL.revokeObjectURL(createdUrl);
+      }
     };
-  }, [resolvedUrl, isPdf]);
+  }, [doc]);
+
+  const handleDownload = async () => {
+    if (isDownloading) return;
+    setIsDownloading(true);
+    try {
+      const filename = await adminApi.downloadDocument(
+        doc.id,
+        extractFallbackName(doc),
+      );
+      toast.success('Documento descargado', `Se descargó ${filename}.`);
+    } catch (err: unknown) {
+      toast.apiError(err, 'No pudimos descargar el documento.');
+    } finally {
+      setIsDownloading(false);
+    }
+  };
 
   const handleZoomOut = () => setZoom((z) => Math.max(50, z - 25));
   const handleZoomReset = () => setZoom(100);
@@ -84,6 +139,7 @@ function DocumentPreviewInner({
 
   const docTypeLabel =
     DOCUMENT_TYPE_LABELS[doc.documentType] ?? doc.documentType;
+  const displayFilename = extractFallbackName(doc);
 
   return (
     <div className="flex flex-1 flex-col overflow-hidden rounded-[12px] border border-slate-200 bg-slate-50">
@@ -134,17 +190,17 @@ function DocumentPreviewInner({
           </Button>
         </div>
 
-        {resolvedUrl ? (
-          <a
-            href={resolvedUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 rounded-[8px] border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-teal-700 transition-colors hover:bg-teal-50"
-          >
-            <span>Abrir original</span>
-            <ExternalLink className="h-3.5 w-3.5" aria-hidden />
-          </a>
-        ) : null}
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          loading={isDownloading}
+          loadingText="Descargando..."
+          onClick={handleDownload}
+          leftIcon={<Download className="h-3.5 w-3.5" aria-hidden />}
+        >
+          Descargar documento
+        </Button>
       </div>
 
       {/* Canvas */}
@@ -152,15 +208,13 @@ function DocumentPreviewInner({
         {status === 'loading' ? (
           <div className="flex items-center gap-2 rounded-[8px] border border-slate-200 bg-white px-4 py-2.5 text-xs font-medium text-slate-600 shadow-2xs">
             <Loader2 className="h-4 w-4 animate-spin text-teal-600" aria-hidden />
-            <span>Cargando vista previa...</span>
+            <span>Cargando vista previa segura...</span>
           </div>
         ) : null}
 
-        {isImage && resolvedUrl && status !== 'unavailable' ? (
+        {fileKind === 'image' && blobUrl && status === 'ready' ? (
           <div
-            className={`transition-transform duration-200 ease-out motion-reduce:transition-none ${
-              status === 'loading' ? 'hidden' : 'flex items-center justify-center'
-            }`}
+            className="flex items-center justify-center transition-transform duration-200 ease-out motion-reduce:transition-none"
             style={{
               translate: '0px',
               scale: zoom / 100,
@@ -168,18 +222,17 @@ function DocumentPreviewInner({
               transformOrigin: 'center center',
             }}
           >
-            {/* eslint-disable-next-line @next/next/no-img-element -- Arbitrary dynamic upload preview with CSS zoom/rotate */}
+            {/* eslint-disable-next-line @next/next/no-img-element -- Authenticated object URL blob preview */}
             <img
-              src={resolvedUrl}
-              alt={`${docTypeLabel} de ${doc.caregiver.firstName} ${doc.caregiver.lastName}`}
-              onLoad={() => setStatus('ready')}
+              src={blobUrl}
+              alt={`${docTypeLabel} de ${caregiverName}`}
               onError={() => setStatus('unavailable')}
               className="max-h-[420px] max-w-full rounded-[8px] border border-slate-200 bg-white object-contain shadow-xs"
             />
           </div>
         ) : null}
 
-        {isPdf && resolvedUrl && status === 'ready' ? (
+        {fileKind === 'pdf' && blobUrl && status === 'ready' ? (
           <div
             className="h-full min-h-[320px] w-full overflow-hidden rounded-[8px] border border-slate-200 bg-white transition-transform duration-200 ease-out motion-reduce:transition-none"
             style={{
@@ -190,7 +243,7 @@ function DocumentPreviewInner({
             }}
           >
             <iframe
-              src={resolvedUrl}
+              src={blobUrl}
               title={`${docTypeLabel} - Vista PDF`}
               className="h-full min-h-[320px] w-full border-0"
             />
@@ -208,12 +261,8 @@ function DocumentPreviewInner({
                   Vista previa directa no disponible
                 </h4>
                 <p className="mt-1 text-xs leading-5 text-slate-600">
-                  El archivo registrado no pudo renderizarse en el navegador (el
-                  servidor API puede no exponer estáticos bajo{' '}
-                  <code className="font-mono text-[11px] text-slate-800">
-                    /uploads/documents/*
-                  </code>{' '}
-                  o el formato requiere descarga externa).
+                  {errorReason ||
+                    'El archivo no pudo renderizarse en el navegador. Puedes descargarlo directamente para verificarlo.'}
                 </p>
               </div>
             </div>
@@ -224,9 +273,9 @@ function DocumentPreviewInner({
                 <dd className="font-semibold text-slate-900">{docTypeLabel}</dd>
               </div>
               <div className="flex items-center justify-between gap-2">
-                <dt className="font-medium text-slate-500">Ruta archivo</dt>
+                <dt className="font-medium text-slate-500">Archivo</dt>
                 <dd className="max-w-[230px] truncate font-mono text-[11px] text-slate-700">
-                  {doc.fileUrl}
+                  {displayFilename}
                 </dd>
               </div>
               <div className="flex items-center justify-between gap-2">
@@ -252,18 +301,17 @@ function DocumentPreviewInner({
               >
                 Reintentar vista
               </Button>
-              {resolvedUrl ? (
-                <a
-                  href={resolvedUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 text-xs font-medium text-teal-700 hover:underline"
-                >
-                  <FileText className="h-3.5 w-3.5" aria-hidden />
-                  <span>Abrir enlace de archivo</span>
-                  <ExternalLink className="h-3 w-3" aria-hidden />
-                </a>
-              ) : null}
+              <Button
+                type="button"
+                variant="primary"
+                size="sm"
+                loading={isDownloading}
+                loadingText="Descargando..."
+                onClick={handleDownload}
+                leftIcon={<FileText className="h-3.5 w-3.5" aria-hidden />}
+              >
+                Descargar archivo
+              </Button>
             </div>
           </div>
         ) : null}
@@ -273,11 +321,11 @@ function DocumentPreviewInner({
 }
 
 /**
- * Interactive document viewer with Zoom/Rotation controls and graceful 404/unavailable fallback
- * when backend static file serving for `/uploads/documents/*` is not enabled.
+ * Interactive authenticated document viewer with Zoom/Rotation controls and JWT blob download.
  */
 export function DocumentPreviewPane({
   doc,
+  caregiverName,
 }: Readonly<DocumentPreviewPaneProps>) {
   const [retrySeed, setRetrySeed] = useState(0);
 
@@ -285,6 +333,7 @@ export function DocumentPreviewPane({
     <DocumentPreviewInner
       key={`${doc.id}-${retrySeed}`}
       doc={doc}
+      caregiverName={caregiverName}
       onRetry={() => setRetrySeed((prev) => prev + 1)}
     />
   );

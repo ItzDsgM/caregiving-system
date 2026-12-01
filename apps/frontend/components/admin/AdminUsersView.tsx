@@ -10,11 +10,11 @@ import {
   Check,
   Copy,
   Database,
-  Info,
   KeyRound,
   RefreshCw,
   RotateCcw,
   Search,
+  Shield,
   UserPlus,
   Users,
 } from 'lucide-react';
@@ -27,22 +27,20 @@ import {
   SuspendUserModal,
   type SuspendUserTarget,
 } from '@/components/admin/SuspendUserModal';
+import { BadgeVerified } from '@/components/ui/BadgeVerified';
 import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { Pagination } from '@/components/ui/Pagination';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { useToast } from '@/components/ui/ToastRegion';
-import {
-  adminApi,
-  discoverAdminUsersFromSources,
-  getAdminUsersRegistry,
-  upsertAdminUsersRegistry,
-} from '@/lib/api';
+import { adminApi, ApiError } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { USER_ROLE_LABELS } from '@/lib/constants';
 import { formatFullName } from '@/lib/format';
 import type {
   AdminSeedResponse,
-  TrackedAdminUserRecord,
+  AdminUserItem,
+  PaginationMeta,
   User,
   UserRole,
 } from '@/lib/types';
@@ -53,12 +51,7 @@ type SortDir = 'asc' | 'desc';
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-const SOURCE_LABELS: Record<TrackedAdminUserRecord['source'], string> = {
-  bulk_create: 'Creación masiva',
-  pending_docs: 'Cola documental',
-  caregiver_search: 'Catálogo público',
-  manual_lookup: 'Gestión directa',
-};
+const PAGE_LIMIT = 20;
 
 function UsersSkeleton() {
   return (
@@ -71,22 +64,33 @@ function UsersSkeleton() {
 }
 
 /**
- * F3 User & Role Console (Linear / Vercel style).
- * Uses local registry + multi-source discovery since backend exposes no GET /admin/users endpoint.
+ * Admin User Management Console wired to GET /api/v1/admin/users.
+ * Displays caregivers (cuidador) and family members (familiar / CLIENT),
+ * allows blocking/banning and unblocking while protecting admin accounts.
  */
 export function AdminUsersView() {
   const toast = useToast();
   const { user: currentUser } = useAuth();
 
-  const [records, setRecords] = useState<TrackedAdminUserRecord[]>([]);
+  const [users, setUsers] = useState<AdminUserItem[]>([]);
+  const [meta, setMeta] = useState<PaginationMeta>({
+    totalItems: 0,
+    itemCount: 0,
+    itemsPerPage: PAGE_LIMIT,
+    totalPages: 1,
+    currentPage: 1,
+  });
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
-  const [searchQuery, setSearchQuery] = useState('');
+  const [searchInput, setSearchInput] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [roleFilter, setRoleFilter] = useState<'ALL' | UserRole>('ALL');
-  const [statusFilter, setStatusFilter] = useState<'ALL' | 'ACTIVE' | 'SUSPENDED'>(
+  const [statusFilter, setStatusFilter] = useState<'ALL' | 'ACTIVE' | 'BANNED'>(
     'ALL',
   );
+  const [page, setPage] = useState(1);
   const [sortKey, setSortKey] = useState<SortKey>('name');
   const [sortDir, setSortDir] = useState<SortDir>('asc');
 
@@ -108,39 +112,43 @@ export function AdminUsersView() {
   );
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
-  const syncWithCurrentAdmin = useCallback(
-    (list: TrackedAdminUserRecord[]): TrackedAdminUserRecord[] => {
-      if (!currentUser) return list;
-      return upsertAdminUsersRegistry([
-        {
-          id: currentUser.id,
-          email: currentUser.email,
-          firstName: currentUser.firstName,
-          lastName: currentUser.lastName,
-          phone: currentUser.phone,
-          role: currentUser.role,
-          isActive: currentUser.isActive,
-          suspensionReason: currentUser.suspensionReason,
-          source: 'manual_lookup',
-          updatedAt: currentUser.updatedAt,
-        },
-      ]);
-    },
-    [currentUser],
-  );
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(searchInput.trim());
+      setPage(1);
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [searchInput]);
+
+  const fetchUsers = useCallback(async () => {
+    const res = await adminApi.getUsers({
+      role: roleFilter === 'ALL' ? undefined : roleFilter,
+      isActive:
+        statusFilter === 'ALL' ? undefined : statusFilter === 'ACTIVE',
+      search: debouncedSearch || undefined,
+      page,
+      limit: PAGE_LIMIT,
+    });
+    return res;
+  }, [roleFilter, statusFilter, debouncedSearch, page]);
 
   useEffect(() => {
     let active = true;
 
-    discoverAdminUsersFromSources()
-      .then((discovered) => {
+    fetchUsers()
+      .then((res) => {
         if (!active) return;
-        const synced = syncWithCurrentAdmin(discovered);
-        setRecords(synced);
+        setUsers(res.data);
+        setMeta(res.meta);
+        setLoadError(null);
       })
-      .catch(() => {
+      .catch((err: unknown) => {
         if (!active) return;
-        setRecords(syncWithCurrentAdmin(getAdminUsersRegistry()));
+        setLoadError(
+          err instanceof ApiError
+            ? err.message
+            : 'No pudimos cargar el listado de usuarios.',
+        );
       })
       .finally(() => {
         if (active) setIsLoading(false);
@@ -149,15 +157,17 @@ export function AdminUsersView() {
     return () => {
       active = false;
     };
-  }, [syncWithCurrentAdmin]);
+  }, [fetchUsers]);
 
   const handleRefresh = async () => {
     setIsRefreshing(true);
     try {
-      const discovered = await discoverAdminUsersFromSources();
-      setRecords(syncWithCurrentAdmin(discovered));
+      const res = await fetchUsers();
+      setUsers(res.data);
+      setMeta(res.meta);
+      setLoadError(null);
     } catch (err) {
-      toast.apiError(err, 'No pudimos sincronizar las fuentes locales.');
+      toast.apiError(err, 'No pudimos actualizar el directorio de usuarios.');
     } finally {
       setIsRefreshing(false);
     }
@@ -186,26 +196,13 @@ export function AdminUsersView() {
 
   const knownActiveAdminCount = useMemo(
     () =>
-      records.filter((r) => r.role === 'ADMIN' && r.isActive !== false).length,
-    [records],
+      users.filter((u) => u.role === 'ADMIN' && u.isActive !== false).length,
+    [users],
   );
 
-  const filteredAndSorted = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    const filtered = records.filter((rec) => {
-      if (roleFilter !== 'ALL' && rec.role !== roleFilter) return false;
-      if (statusFilter === 'ACTIVE' && !rec.isActive) return false;
-      if (statusFilter === 'SUSPENDED' && rec.isActive) return false;
-      if (!q) return true;
-
-      const name = formatFullName(rec.firstName, rec.lastName).toLowerCase();
-      const email = (rec.email || '').toLowerCase();
-      const id = rec.id.toLowerCase();
-      return name.includes(q) || email.includes(q) || id.includes(q);
-    });
-
+  const sortedUsers = useMemo(() => {
     const mult = sortDir === 'asc' ? 1 : -1;
-    return [...filtered].sort((a, b) => {
+    return [...users].sort((a, b) => {
       if (sortKey === 'name') {
         const na = formatFullName(a.firstName, a.lastName);
         const nb = formatFullName(b.firstName, b.lastName);
@@ -221,7 +218,7 @@ export function AdminUsersView() {
       const sb = b.isActive ? 1 : 0;
       return (sa - sb) * mult;
     });
-  }, [records, searchQuery, roleFilter, statusFilter, sortKey, sortDir]);
+  }, [users, sortKey, sortDir]);
 
   const validateDirectUuid = (): string | null => {
     const trimmed = directUuid.trim();
@@ -238,7 +235,7 @@ export function AdminUsersView() {
   const handleDirectRoleClick = () => {
     const uuid = validateDirectUuid();
     if (!uuid) return;
-    const existing = records.find((r) => r.id === uuid);
+    const existing = users.find((u) => u.id === uuid);
     setRoleTarget({
       id: uuid,
       label: existing
@@ -253,11 +250,18 @@ export function AdminUsersView() {
   const handleDirectSuspendClick = () => {
     const uuid = validateDirectUuid();
     if (!uuid) return;
-    const existing = records.find((r) => r.id === uuid);
+    if (currentUser?.id === uuid) {
+      toast.warning(
+        'Acción no permitida',
+        'No puedes vetar ni bloquear tu propia cuenta de administrador.',
+      );
+      return;
+    }
+    const existing = users.find((u) => u.id === uuid);
     if (existing?.role === 'ADMIN') {
       toast.warning(
-        'Acción bloqueada',
-        'Las cuentas con rol ADMIN no pueden ser suspendidas.',
+        'Acción no permitida',
+        'Las cuentas con rol Administrador no pueden ser vetadas.',
       );
       return;
     }
@@ -271,17 +275,17 @@ export function AdminUsersView() {
     });
   };
 
-  const handleReactivate = async (uuid: string, label?: string) => {
+  const handleUnblock = async (uuid: string, label?: string) => {
     setReactivatingId(uuid);
     try {
       const updated = await adminApi.updateUserStatus(uuid, { isActive: true });
-      setRecords(getAdminUsersRegistry());
+      await handleRefresh();
       toast.success(
-        'Cuenta reactivada',
-        `${label || formatFullName(updated.firstName, updated.lastName)} volvió a estar activa.`,
+        'Usuario desbloqueado',
+        `${label || formatFullName(updated.firstName, updated.lastName)} volvió a estar activo.`,
       );
     } catch (err) {
-      toast.apiError(err, 'No pudimos reactivar la cuenta.');
+      toast.apiError(err, 'No pudimos desbloquear la cuenta.');
     } finally {
       setReactivatingId(null);
     }
@@ -290,7 +294,7 @@ export function AdminUsersView() {
   const handleDirectReactivateClick = () => {
     const uuid = validateDirectUuid();
     if (!uuid) return;
-    void handleReactivate(uuid);
+    void handleUnblock(uuid);
   };
 
   const handleSeedDemo = async () => {
@@ -298,11 +302,10 @@ export function AdminUsersView() {
     try {
       const res = await adminApi.seedDatabase();
       setLastSeedResult(res);
-      const discovered = await discoverAdminUsersFromSources();
-      setRecords(syncWithCurrentAdmin(discovered));
+      await handleRefresh();
       toast.success(
         'Base de datos sembrada',
-        `${res.counts.users} usuarios totales (${res.counts.caregivers} cuidadores, ${res.counts.clients} clientes, ${res.counts.jobOffers} ofertas).`,
+        `${res.counts.users} usuarios totales (${res.counts.caregivers} cuidadores, ${res.counts.clients} familiares, ${res.counts.jobOffers} ofertas).`,
       );
     } catch (err) {
       toast.apiError(err, 'No se pudo ejecutar Seed Demo.');
@@ -313,25 +316,25 @@ export function AdminUsersView() {
 
   const handleBulkCreated = (createdUsers: User[]) => {
     setIsBulkCreateOpen(false);
-    setRecords(getAdminUsersRegistry());
+    void handleRefresh();
     toast.success(
       'Usuarios creados en lote',
-      `Se aprovisionaron ${createdUsers.length} cuenta(s) y se añadieron al directorio.`,
+      `Se aprovisionaron ${createdUsers.length} cuenta(s) correctamente.`,
     );
   };
 
-  const handleSuspended = (updatedUser: User) => {
+  const handleBanned = (updatedUser: User) => {
     setSuspendTarget(null);
-    setRecords(getAdminUsersRegistry());
+    void handleRefresh();
     toast.info(
-      'Usuario suspendido',
-      `${formatFullName(updatedUser.firstName, updatedUser.lastName)} fue desactivado.`,
+      'Usuario vetado',
+      `${formatFullName(updatedUser.firstName, updatedUser.lastName)} fue vetado y bloqueado.`,
     );
   };
 
   const handleRoleUpdated = (updatedUser: User) => {
     setRoleTarget(null);
-    setRecords(getAdminUsersRegistry());
+    void handleRefresh();
     toast.success(
       'Rol actualizado',
       `${formatFullName(updatedUser.firstName, updatedUser.lastName)} ahora tiene rol ${USER_ROLE_LABELS[updatedUser.role]}.`,
@@ -353,17 +356,32 @@ export function AdminUsersView() {
     return <UsersSkeleton />;
   }
 
+  if (loadError && users.length === 0) {
+    return (
+      <EmptyState
+        icon={<AlertCircle className="h-6 w-6 text-rose-600" aria-hidden />}
+        title="No pudimos cargar los usuarios"
+        description={loadError}
+        action={
+          <Button onClick={handleRefresh} loading={isRefreshing}>
+            Reintentar
+          </Button>
+        }
+      />
+    );
+  }
+
   return (
     <div className="space-y-4">
       {/* Page Header */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
-            Gestión de Usuarios y Roles
+            Gestión de Usuarios, Vetos y Roles
           </h1>
           <p className="mt-0.5 text-sm text-slate-600">
-            Administra cuentas, permisos RBAC, aprovisionamiento masivo y
-            suspensiones en cascada.
+            Administra cuidadores y familiares registrados, revisa su estado y
+            bloquea o desbloquea el acceso cuando sea necesario.
           </p>
         </div>
 
@@ -376,7 +394,7 @@ export function AdminUsersView() {
             loading={isRefreshing}
             leftIcon={<RefreshCw className="h-3.5 w-3.5" aria-hidden />}
           >
-            Sincronizar fuentes
+            Actualizar
           </Button>
           <Button
             type="button"
@@ -401,25 +419,6 @@ export function AdminUsersView() {
         </div>
       </div>
 
-      {/* Informational Registry Notice */}
-      <div className="flex items-start gap-3 rounded-[12px] border border-slate-200 bg-white px-4 py-3 text-xs leading-5 text-slate-700 shadow-2xs">
-        <Info className="mt-0.5 h-4 w-4 shrink-0 text-teal-600" aria-hidden />
-        <div>
-          <p className="font-semibold text-slate-900">
-            Directorio consolidado de cuentas rastreadas localmente
-          </p>
-          <p className="mt-0.5 text-slate-600">
-            El backend actual no expone un listado global{' '}
-            <code className="font-mono text-[11px] text-slate-800">
-              GET /api/v1/admin/users
-            </code>
-            . Esta consola consolida cuentas descubiertas desde aprovisionamiento
-            masivo, seed de demostración, cola documental pendiente, perfiles
-            públicos de cuidadores y operaciones directas por UUID.
-          </p>
-        </div>
-      </div>
-
       {/* Seed Result Banner */}
       {lastSeedResult ? (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-[12px] border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs text-emerald-900">
@@ -428,7 +427,7 @@ export function AdminUsersView() {
             <span className="font-mono tabular-nums">
               {lastSeedResult.counts.users} usuarios ·{' '}
               {lastSeedResult.counts.caregivers} cuidadores ·{' '}
-              {lastSeedResult.counts.clients} clientes ·{' '}
+              {lastSeedResult.counts.clients} familiares ·{' '}
               {lastSeedResult.counts.jobOffers} ofertas ·{' '}
               {lastSeedResult.counts.reviews} reseñas
             </span>
@@ -451,7 +450,7 @@ export function AdminUsersView() {
         <div className="flex items-center gap-2">
           <KeyRound className="h-4 w-4 text-teal-600" aria-hidden />
           <h2 className="text-xs font-semibold uppercase tracking-wide text-slate-700">
-            Operación directa sobre cualquier UUID de usuario
+            Operación directa por UUID de usuario
           </h2>
         </div>
 
@@ -502,7 +501,7 @@ export function AdminUsersView() {
               onClick={handleDirectSuspendClick}
               leftIcon={<Ban className="h-3.5 w-3.5" aria-hidden />}
             >
-              Suspender
+              Vetar / Bloquear
             </Button>
             <Button
               type="button"
@@ -512,7 +511,7 @@ export function AdminUsersView() {
               loading={reactivatingId === directUuid.trim()}
               leftIcon={<RotateCcw className="h-3.5 w-3.5" aria-hidden />}
             >
-              Reactivar
+              Desbloquear
             </Button>
           </div>
         </div>
@@ -537,9 +536,9 @@ export function AdminUsersView() {
           />
           <input
             type="search"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Filtrar por nombre, correo o UUID..."
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
+            placeholder="Buscar por nombre, apellido o correo..."
             aria-label="Buscar usuarios"
             className="h-9 w-full rounded-[8px] border border-slate-200 bg-slate-50 pr-3 pl-9 text-xs text-slate-900 placeholder:text-slate-400 focus:border-teal-600 focus:bg-white focus:outline-none"
           />
@@ -548,58 +547,64 @@ export function AdminUsersView() {
         <div className="flex flex-wrap items-center gap-2">
           <select
             value={roleFilter}
-            onChange={(e) => setRoleFilter(e.target.value as 'ALL' | UserRole)}
+            onChange={(e) => {
+              setRoleFilter(e.target.value as 'ALL' | UserRole);
+              setPage(1);
+            }}
             aria-label="Filtrar por rol"
             className="h-9 rounded-[8px] border border-slate-200 bg-white px-2.5 text-xs text-slate-700 focus:border-teal-600 focus:outline-none"
           >
             <option value="ALL">Todos los roles</option>
-            <option value="CLIENT">Cliente</option>
+            <option value="CLIENT">Familiar / Cliente</option>
             <option value="CAREGIVER">Cuidador</option>
             <option value="ADMIN">Administrador</option>
           </select>
 
           <select
             value={statusFilter}
-            onChange={(e) =>
+            onChange={(e) => {
               setStatusFilter(
-                e.target.value as 'ALL' | 'ACTIVE' | 'SUSPENDED',
-              )
-            }
+                e.target.value as 'ALL' | 'ACTIVE' | 'BANNED',
+              );
+              setPage(1);
+            }}
             aria-label="Filtrar por estado"
             className="h-9 rounded-[8px] border border-slate-200 bg-white px-2.5 text-xs text-slate-700 focus:border-teal-600 focus:outline-none"
           >
             <option value="ALL">Todos los estados</option>
             <option value="ACTIVE">Activos</option>
-            <option value="SUSPENDED">Suspendidos</option>
+            <option value="BANNED">Vetados / Bloqueados</option>
           </select>
 
           <span className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 font-mono text-xs text-slate-600 tabular-nums">
-            {filteredAndSorted.length} cuenta
-            {filteredAndSorted.length === 1 ? '' : 's'}
+            {meta.totalItems} cuenta
+            {meta.totalItems === 1 ? '' : 's'}
           </span>
         </div>
       </section>
 
       {/* Sortable Responsive Table */}
-      {filteredAndSorted.length === 0 ? (
+      {sortedUsers.length === 0 ? (
         <EmptyState
           icon={<Users className="h-6 w-6" aria-hidden />}
           title="No hay cuentas que coincidan"
           description={
-            records.length === 0
-              ? 'Ejecuta "Seed Demo", crea usuarios con "Creación Masiva" o gestiona una cuenta ingresando su UUID arriba.'
+            meta.totalItems === 0
+              ? 'No hay usuarios registrados que coincidan con la búsqueda actual.'
               : 'Prueba limpiando los filtros de búsqueda, rol o estado.'
           }
           action={
-            records.length > 0 ? (
+            searchInput || roleFilter !== 'ALL' || statusFilter !== 'ALL' ? (
               <Button
                 type="button"
                 variant="secondary"
                 size="sm"
                 onClick={() => {
-                  setSearchQuery('');
+                  setSearchInput('');
+                  setDebouncedSearch('');
                   setRoleFilter('ALL');
                   setStatusFilter('ALL');
+                  setPage(1);
                 }}
               >
                 Limpiar filtros
@@ -608,265 +613,275 @@ export function AdminUsersView() {
           }
         />
       ) : (
-        <div className="cc-table-container rounded-[12px] border border-slate-200 bg-white shadow-2xs">
-          <table className="cc-responsive-table text-left text-xs">
-            <thead>
-              <tr className="border-b border-slate-200 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-                <th
-                  scope="col"
-                  aria-sort={
-                    sortKey === 'name'
-                      ? sortDir === 'asc'
-                        ? 'ascending'
-                        : 'descending'
-                      : undefined
-                  }
-                  className="px-4 py-3"
-                >
-                  <button
-                    type="button"
-                    onClick={() => handleSort('name')}
-                    className="inline-flex items-center gap-1.5 font-semibold text-slate-700 hover:text-slate-900 cursor-pointer"
+        <div className="space-y-3">
+          <div className="cc-table-container rounded-[12px] border border-slate-200 bg-white shadow-2xs">
+            <table className="cc-responsive-table text-left text-xs">
+              <thead>
+                <tr className="border-b border-slate-200 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                  <th
+                    scope="col"
+                    aria-sort={
+                      sortKey === 'name'
+                        ? sortDir === 'asc'
+                          ? 'ascending'
+                          : 'descending'
+                        : undefined
+                    }
+                    className="px-4 py-3"
                   >
-                    <span>Usuario</span>
-                    {renderSortIcon('name')}
-                  </button>
-                </th>
+                    <button
+                      type="button"
+                      onClick={() => handleSort('name')}
+                      className="inline-flex items-center gap-1.5 font-semibold text-slate-700 hover:text-slate-900 cursor-pointer"
+                    >
+                      <span>Usuario</span>
+                      {renderSortIcon('name')}
+                    </button>
+                  </th>
 
-                <th
-                  scope="col"
-                  aria-sort={
-                    sortKey === 'email'
-                      ? sortDir === 'asc'
-                        ? 'ascending'
-                        : 'descending'
-                      : undefined
-                  }
-                  className="px-4 py-3"
-                >
-                  <button
-                    type="button"
-                    onClick={() => handleSort('email')}
-                    className="inline-flex items-center gap-1.5 font-semibold text-slate-700 hover:text-slate-900 cursor-pointer"
+                  <th
+                    scope="col"
+                    aria-sort={
+                      sortKey === 'email'
+                        ? sortDir === 'asc'
+                          ? 'ascending'
+                          : 'descending'
+                        : undefined
+                    }
+                    className="px-4 py-3"
                   >
-                    <span>Correo</span>
-                    {renderSortIcon('email')}
-                  </button>
-                </th>
+                    <button
+                      type="button"
+                      onClick={() => handleSort('email')}
+                      className="inline-flex items-center gap-1.5 font-semibold text-slate-700 hover:text-slate-900 cursor-pointer"
+                    >
+                      <span>Correo</span>
+                      {renderSortIcon('email')}
+                    </button>
+                  </th>
 
-                <th scope="col" className="px-4 py-3">
-                  UUID
-                </th>
+                  <th scope="col" className="px-4 py-3">
+                    UUID
+                  </th>
 
-                <th
-                  scope="col"
-                  aria-sort={
-                    sortKey === 'role'
-                      ? sortDir === 'asc'
-                        ? 'ascending'
-                        : 'descending'
-                      : undefined
-                  }
-                  className="px-4 py-3"
-                >
-                  <button
-                    type="button"
-                    onClick={() => handleSort('role')}
-                    className="inline-flex items-center gap-1.5 font-semibold text-slate-700 hover:text-slate-900 cursor-pointer"
+                  <th
+                    scope="col"
+                    aria-sort={
+                      sortKey === 'role'
+                        ? sortDir === 'asc'
+                          ? 'ascending'
+                          : 'descending'
+                        : undefined
+                    }
+                    className="px-4 py-3"
                   >
-                    <span>Rol RBAC</span>
-                    {renderSortIcon('role')}
-                  </button>
-                </th>
+                    <button
+                      type="button"
+                      onClick={() => handleSort('role')}
+                      className="inline-flex items-center gap-1.5 font-semibold text-slate-700 hover:text-slate-900 cursor-pointer"
+                    >
+                      <span>Rol</span>
+                      {renderSortIcon('role')}
+                    </button>
+                  </th>
 
-                <th
-                  scope="col"
-                  aria-sort={
-                    sortKey === 'status'
-                      ? sortDir === 'asc'
-                        ? 'ascending'
-                        : 'descending'
-                      : undefined
-                  }
-                  className="px-4 py-3"
-                >
-                  <button
-                    type="button"
-                    onClick={() => handleSort('status')}
-                    className="inline-flex items-center gap-1.5 font-semibold text-slate-700 hover:text-slate-900 cursor-pointer"
+                  <th
+                    scope="col"
+                    aria-sort={
+                      sortKey === 'status'
+                        ? sortDir === 'asc'
+                          ? 'ascending'
+                          : 'descending'
+                        : undefined
+                    }
+                    className="px-4 py-3"
                   >
-                    <span>Estado</span>
-                    {renderSortIcon('status')}
-                  </button>
-                </th>
+                    <button
+                      type="button"
+                      onClick={() => handleSort('status')}
+                      className="inline-flex items-center gap-1.5 font-semibold text-slate-700 hover:text-slate-900 cursor-pointer"
+                    >
+                      <span>Estado</span>
+                      {renderSortIcon('status')}
+                    </button>
+                  </th>
 
-                <th scope="col" className="px-4 py-3 text-right">
-                  Acciones
-                </th>
-              </tr>
-            </thead>
+                  <th scope="col" className="px-4 py-3 text-right">
+                    Acciones
+                  </th>
+                </tr>
+              </thead>
 
-            <tbody className="divide-y divide-slate-200">
-              {filteredAndSorted.map((rec) => {
-                const fullName = formatFullName(rec.firstName, rec.lastName);
-                const isSelf = currentUser?.id === rec.id;
-                const isAdminRole = rec.role === 'ADMIN';
-                const isCopied = copiedId === rec.id;
+              <tbody className="divide-y divide-slate-200">
+                {sortedUsers.map((rec) => {
+                  const fullName = formatFullName(rec.firstName, rec.lastName);
+                  const isSelf = currentUser?.id === rec.id;
+                  const isAdminRole = rec.role === 'ADMIN';
+                  const cannotBlock = isSelf || isAdminRole;
+                  const isCopied = copiedId === rec.id;
 
-                return (
-                  <tr
-                    key={rec.id}
-                    className="transition-colors hover:bg-slate-50/80"
-                  >
-                    <td data-label="Usuario" className="px-4 py-2.5">
-                      <div className="min-w-0">
-                        <p className="font-semibold text-slate-900">
-                          {fullName}
-                          {isSelf ? (
-                            <span className="ml-1.5 rounded-full bg-teal-50 px-1.5 py-0.5 text-[10px] font-semibold text-teal-700">
-                              Tú
-                            </span>
-                          ) : null}
-                        </p>
-                        <p className="text-[11px] text-slate-500">
-                          {SOURCE_LABELS[rec.source]}
-                        </p>
-                      </div>
-                    </td>
-
-                    <td data-label="Correo" className="px-4 py-2.5">
-                      {rec.email ? (
-                        <span className="text-slate-700">{rec.email}</span>
-                      ) : (
-                        <span className="italic text-slate-400">
-                          No expuesto en catálogo público
-                        </span>
-                      )}
-                    </td>
-
-                    <td data-label="UUID" className="px-4 py-2.5">
-                      <div className="inline-flex items-center gap-1.5">
-                        <code
-                          title={rec.id}
-                          className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] text-slate-700 tabular-nums"
-                        >
-                          {rec.id.slice(0, 8)}…{rec.id.slice(-4)}
-                        </code>
-                        <button
-                          type="button"
-                          onClick={() => handleCopyUuid(rec.id)}
-                          aria-label={`Copiar UUID de ${fullName}`}
-                          className="inline-flex h-6 w-6 items-center justify-center rounded text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 cursor-pointer"
-                        >
-                          {isCopied ? (
-                            <Check
-                              className="h-3.5 w-3.5 text-emerald-600"
-                              aria-hidden
-                            />
-                          ) : (
-                            <Copy className="h-3.5 w-3.5" aria-hidden />
-                          )}
-                        </button>
-                      </div>
-                    </td>
-
-                    <td data-label="Rol RBAC" className="px-4 py-2.5">
-                      <div className="inline-flex items-center gap-1.5">
-                        <select
-                          aria-label={`Rol de ${fullName}`}
-                          value={rec.role}
-                          onChange={(e) => {
-                            const nextRole = e.target.value as UserRole;
-                            if (nextRole === rec.role) return;
-                            setRoleTarget({
-                              id: rec.id,
-                              label: fullName,
-                              email: rec.email,
-                              currentRole: rec.role,
-                              nextRole,
-                            });
-                          }}
-                          className={`h-8 rounded-[8px] border px-2 text-xs font-medium focus:border-teal-600 focus:outline-none ${
-                            isAdminRole
-                              ? 'border-amber-300 bg-amber-50/70 text-amber-900'
-                              : 'border-slate-200 bg-white text-slate-800'
-                          }`}
-                        >
-                          <option value="CLIENT">
-                            {USER_ROLE_LABELS.CLIENT}
-                          </option>
-                          <option value="CAREGIVER">
-                            {USER_ROLE_LABELS.CAREGIVER}
-                          </option>
-                          <option value="ADMIN">
-                            {USER_ROLE_LABELS.ADMIN}
-                          </option>
-                        </select>
-                      </div>
-                    </td>
-
-                    <td data-label="Estado" className="px-4 py-2.5">
-                      <div className="space-y-1">
-                        <StatusBadge
-                          status={rec.isActive ? 'ACTIVE' : 'INACTIVE'}
-                          domain="account"
-                          label={rec.isActive ? 'Activo' : 'Suspendido'}
-                        />
-                        {!rec.isActive && rec.suspensionReason ? (
-                          <p
-                            title={rec.suspensionReason}
-                            className="max-w-[200px] truncate text-[11px] text-rose-700"
-                          >
-                            {rec.suspensionReason}
+                  return (
+                    <tr
+                      key={rec.id}
+                      className="transition-colors hover:bg-slate-50/80"
+                    >
+                      <td data-label="Usuario" className="px-4 py-2.5">
+                        <div className="min-w-0 space-y-0.5">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <p className="font-semibold text-slate-900">
+                              {fullName}
+                            </p>
+                            {isSelf ? (
+                              <span className="rounded-full bg-teal-50 px-1.5 py-0.5 text-[10px] font-semibold text-teal-700">
+                                Tú
+                              </span>
+                            ) : null}
+                            {rec.caregiverProfile?.isDocumentVerified ? (
+                              <BadgeVerified verified={true} size="sm" />
+                            ) : null}
+                          </div>
+                          <p className="font-mono text-[11px] text-slate-500 tabular-nums">
+                            {rec.phone}
+                            {rec.caregiverProfile?.city
+                              ? ` · ${rec.caregiverProfile.city}`
+                              : ''}
                           </p>
-                        ) : null}
-                      </div>
-                    </td>
+                        </div>
+                      </td>
 
-                    <td data-label="Acciones" className="px-4 py-2.5 text-right">
-                      {rec.isActive ? (
-                        <Button
-                          type="button"
-                          variant="danger-outline"
-                          size="sm"
-                          disabled={isAdminRole}
-                          title={
-                            isAdminRole
-                              ? 'Las cuentas ADMIN no pueden ser suspendidas'
-                              : 'Suspender usuario'
-                          }
-                          onClick={() =>
-                            setSuspendTarget({
-                              id: rec.id,
-                              label: fullName,
-                              email: rec.email,
-                              role: rec.role,
-                            })
-                          }
-                          leftIcon={<Ban className="h-3.5 w-3.5" aria-hidden />}
-                        >
-                          Suspender
-                        </Button>
-                      ) : (
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          loading={reactivatingId === rec.id}
-                          onClick={() => handleReactivate(rec.id, fullName)}
-                          leftIcon={
-                            <RotateCcw className="h-3.5 w-3.5" aria-hidden />
-                          }
-                        >
-                          Reactivar
-                        </Button>
-                      )}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+                      <td data-label="Correo" className="px-4 py-2.5">
+                        <span className="text-slate-700">{rec.email}</span>
+                      </td>
+
+                      <td data-label="UUID" className="px-4 py-2.5">
+                        <div className="inline-flex items-center gap-1.5">
+                          <code
+                            title={rec.id}
+                            className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] text-slate-700 tabular-nums"
+                          >
+                            {rec.id.slice(0, 8)}…{rec.id.slice(-4)}
+                          </code>
+                          <button
+                            type="button"
+                            onClick={() => handleCopyUuid(rec.id)}
+                            aria-label={`Copiar UUID de ${fullName}`}
+                            className="inline-flex h-6 w-6 items-center justify-center rounded text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 cursor-pointer"
+                          >
+                            {isCopied ? (
+                              <Check
+                                className="h-3.5 w-3.5 text-emerald-600"
+                                aria-hidden
+                              />
+                            ) : (
+                              <Copy className="h-3.5 w-3.5" aria-hidden />
+                            )}
+                          </button>
+                        </div>
+                      </td>
+
+                      <td data-label="Rol" className="px-4 py-2.5">
+                        <div className="inline-flex items-center gap-1.5">
+                          <select
+                            aria-label={`Rol de ${fullName}`}
+                            value={rec.role}
+                            disabled={isSelf}
+                            onChange={(e) => {
+                              const nextRole = e.target.value as UserRole;
+                              if (nextRole === rec.role) return;
+                              setRoleTarget({
+                                id: rec.id,
+                                label: fullName,
+                                email: rec.email,
+                                currentRole: rec.role,
+                                nextRole,
+                              });
+                            }}
+                            className={`h-8 rounded-[8px] border px-2 text-xs font-medium focus:border-teal-600 focus:outline-none disabled:cursor-not-allowed disabled:opacity-75 ${
+                              isAdminRole
+                                ? 'border-amber-300 bg-amber-50/70 text-amber-900'
+                                : 'border-slate-200 bg-white text-slate-800'
+                            }`}
+                          >
+                            <option value="CLIENT">
+                              {USER_ROLE_LABELS.CLIENT}
+                            </option>
+                            <option value="CAREGIVER">
+                              {USER_ROLE_LABELS.CAREGIVER}
+                            </option>
+                            <option value="ADMIN">
+                              {USER_ROLE_LABELS.ADMIN}
+                            </option>
+                          </select>
+                        </div>
+                      </td>
+
+                      <td data-label="Estado" className="px-4 py-2.5">
+                        <div className="space-y-1">
+                          <StatusBadge
+                            status={rec.isActive ? 'ACTIVE' : 'INACTIVE'}
+                            domain="account"
+                            label={rec.isActive ? 'Activo' : 'Vetado'}
+                          />
+                          {!rec.isActive && rec.suspensionReason ? (
+                            <p
+                              title={rec.suspensionReason}
+                              className="max-w-[220px] truncate text-[11px] text-rose-700"
+                            >
+                              {rec.suspensionReason}
+                            </p>
+                          ) : null}
+                        </div>
+                      </td>
+
+                      <td data-label="Acciones" className="px-4 py-2.5 text-right">
+                        {cannotBlock ? (
+                          <span className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-600">
+                            <Shield className="h-3 w-3 text-slate-400" aria-hidden />
+                            {isSelf ? 'Tu cuenta' : 'Protegido'}
+                          </span>
+                        ) : rec.isActive ? (
+                          <Button
+                            type="button"
+                            variant="danger-outline"
+                            size="sm"
+                            onClick={() =>
+                              setSuspendTarget({
+                                id: rec.id,
+                                label: fullName,
+                                email: rec.email,
+                                role: rec.role,
+                              })
+                            }
+                            leftIcon={<Ban className="h-3.5 w-3.5" aria-hidden />}
+                          >
+                            Vetar / Bloquear
+                          </Button>
+                        ) : (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            loading={reactivatingId === rec.id}
+                            onClick={() => handleUnblock(rec.id, fullName)}
+                            leftIcon={
+                              <RotateCcw className="h-3.5 w-3.5" aria-hidden />
+                            }
+                          >
+                            Desbloquear
+                          </Button>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+
+          <Pagination
+            meta={meta}
+            onPageChange={(nextPage) => setPage(nextPage)}
+          />
         </div>
       )}
 
@@ -880,7 +895,7 @@ export function AdminUsersView() {
         open={suspendTarget !== null}
         target={suspendTarget}
         onClose={() => setSuspendTarget(null)}
-        onSuspended={handleSuspended}
+        onSuspended={handleBanned}
       />
 
       <RoleChangeModal

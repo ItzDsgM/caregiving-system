@@ -556,3 +556,18 @@ bun run dev
 # Backend:  http://localhost:3000  (Swagger: /api/v1/docs · Seed público: /api/v1/seed)
 # Frontend: http://localhost:3001  (Seed visual: /seed)
 ```
+
+## CUENTAS PARA PROBAR:
+
+### Administrador único
+* **Correo:** `admin@careconnect.com`
+* **Contraseña:** `AdminSecret123!`
+* **Rol:** `ADMIN`
+
+### Cuentas de usuario (seed inicial)
+
+| Tipo | Nombre | Correo | Contraseña | Estado / Detalles en la seed |
+| :--- | :--- | :--- | :--- | :--- |
+| **Cuidador verificado** *(con reseña y calificación)* | María Gómez | `maria.gomez@careconnect.com` | `Password123!` | `isDocumentVerified: true` (`APPROVED`), 2 documentos aprobados (`maria_id.pdf`, `maria_background.pdf`), calificación **5.0** y **1 reseña** (de Juan Pérez: *"Excelente profesional, muy atenta, puntual y con gran vocación de servicio."*). |
+| **Cuidador no verificado** | Carlos Ruiz | `carlos.ruiz@careconnect.com` | `Password123!` | `isDocumentVerified: false` (`PENDING`), 1 documento pendiente (`carlos_id.pdf`), sin reseñas ni calificación (`0`). |
+| **Usuario familiar (`CLIENT`)** | Juan Pérez | `juan.perez@careconnect.com` | `Password123!` | Rol `CLIENT`, cuenta activa, autor de la reseña de María Gómez y de una oferta de trabajo activa. |

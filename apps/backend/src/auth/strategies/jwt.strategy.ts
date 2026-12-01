@@ -4,6 +4,7 @@ import { ExtractJwt, Strategy } from 'passport-jwt';
 import { ConfigService } from '@nestjs/config';
 import { UsersService } from '../../users/users.service';
 import { JwtPayload } from '../../common/interfaces/jwt-payload.interface';
+import { ACCOUNT_BANNED_MESSAGE } from '../../common/constants/messages';
 import { User } from '../../users/entities/user.entity';
 
 /**
@@ -55,7 +56,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
         throw new UnauthorizedException('User account no longer exists');
       }
       if (!user.isActive) {
-        throw new ForbiddenException('Usuario suspendido o inactivo');
+        throw new ForbiddenException(ACCOUNT_BANNED_MESSAGE);
       }
       if (user.lastLogoutAt && payload.iat) {
         const tokenIssuedAtSec = payload.iat;

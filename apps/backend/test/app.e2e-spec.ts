@@ -3,6 +3,8 @@ import { INestApplication, ValidationPipe } from '@nestjs/common';
 import request from 'supertest';
 import { DataSource } from 'typeorm';
 import bcrypt from 'bcrypt';
+import * as fs from 'fs';
+import * as path from 'path';
 import { AppModule } from '../src/app.module';
 import { HttpExceptionFilter } from '../src/common/filters/http-exception.filter';
 import { UserRole } from '../src/common/enums/user-role.enum';
@@ -973,6 +975,287 @@ describe('CareConnect API (e2e Complete Lifecycle)', () => {
       expect(res.body.counts.applications).toBeGreaterThanOrEqual(2);
       expect(res.body.counts.contactRequests).toBeGreaterThanOrEqual(2);
       expect(res.body.counts.reviews).toBeGreaterThanOrEqual(1);
+    });
+  });
+
+  describe('14. Caregiver Verification Flow & Admin User Banning (E2E)', () => {
+    let verifyCaregiverToken = '';
+    let verifyCaregiverProfileId = '';
+    let firstDocId = '';
+    let secondDocId = '';
+    let banClientId = '';
+    let banClientToken = '';
+    const uploadedPathsToCleanup: string[] = [];
+
+    const pdfBytes1 = Buffer.from(
+      '%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\n%%EOF\n',
+      'utf8',
+    );
+    const pdfBytes2 = Buffer.from(
+      '%PDF-1.4\n1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n%%EOF\n',
+      'utf8',
+    );
+
+    afterAll(() => {
+      const uploadsRoot = path.resolve('./uploads/documents');
+      for (const fileUrl of uploadedPathsToCleanup) {
+        const safeName = path.basename(fileUrl);
+        const fullPath = path.resolve(uploadsRoot, safeName);
+        if (fullPath.startsWith(uploadsRoot + path.sep) && fs.existsSync(fullPath)) {
+          fs.unlinkSync(fullPath);
+        }
+      }
+    });
+
+    it('should allow caregiver registration without uploading documents (optional)', async () => {
+      await request(app.getHttpServer())
+        .post('/api/v1/auth/register')
+        .send({
+          email: 'e2e-verify-caregiver@example.com',
+          password: 'Password123!',
+          firstName: 'Laura',
+          lastName: 'Torres',
+          phone: '+573009998877',
+          role: UserRole.CAREGIVER,
+        })
+        .expect(201);
+
+      const loginRes = await request(app.getHttpServer())
+        .post('/api/v1/auth/login')
+        .send({
+          email: 'e2e-verify-caregiver@example.com',
+          password: 'Password123!',
+        })
+        .expect(200);
+
+      verifyCaregiverToken = loginRes.body.access_token;
+
+      const profileRes = await request(app.getHttpServer())
+        .get('/api/v1/caregivers/me')
+        .set('Authorization', `Bearer ${verifyCaregiverToken}`)
+        .expect(200);
+
+      verifyCaregiverProfileId = profileRes.body.id;
+      expect(profileRes.body.isDocumentVerified).toBe(false);
+      expect(profileRes.body.verificationStatus).toBe('UNVERIFIED');
+      expect(profileRes.body.documents).toEqual([]);
+    });
+
+    it('POST /api/v1/caregivers/me/documents - should upload real multipart PDF and transition to PENDING', async () => {
+      const uploadRes = await request(app.getHttpServer())
+        .post('/api/v1/caregivers/me/documents')
+        .set('Authorization', `Bearer ${verifyCaregiverToken}`)
+        .field('documentType', 'ID_CARD')
+        .attach('file', pdfBytes1, 'cedula_laura.pdf')
+        .expect(201);
+
+      firstDocId = uploadRes.body.id;
+      uploadedPathsToCleanup.push(uploadRes.body.fileUrl);
+      expect(uploadRes.body.originalName).toBe('cedula_laura.pdf');
+      expect(uploadRes.body.mimeType).toBe('application/pdf');
+      expect(uploadRes.body.verificationStatus).toBe('PENDING');
+
+      const profileRes = await request(app.getHttpServer())
+        .get('/api/v1/caregivers/me')
+        .set('Authorization', `Bearer ${verifyCaregiverToken}`)
+        .expect(200);
+
+      expect(profileRes.body.verificationStatus).toBe('PENDING');
+      expect(profileRes.body.isDocumentVerified).toBe(false);
+    });
+
+    it('GET /api/v1/admin/verifications - ADMIN lists verification requests with metadata', async () => {
+      const res = await request(app.getHttpServer())
+        .get('/api/v1/admin/verifications')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .expect(200);
+
+      const entry = res.body.find(
+        (item: { caregiverProfileId: string }) =>
+          item.caregiverProfileId === verifyCaregiverProfileId,
+      );
+      expect(entry).toBeDefined();
+      expect(entry.verificationStatus).toBe('PENDING');
+      expect(entry.documents.length).toBeGreaterThanOrEqual(1);
+    });
+
+    it('GET /api/v1/admin/documents/:id/download - enforces admin auth and streams real file bytes', async () => {
+      await request(app.getHttpServer())
+        .get(`/api/v1/admin/documents/${firstDocId}/download`)
+        .expect(401);
+
+      await request(app.getHttpServer())
+        .get(`/api/v1/admin/documents/${firstDocId}/download`)
+        .set('Authorization', `Bearer ${verifyCaregiverToken}`)
+        .expect(403);
+
+      const res = await request(app.getHttpServer())
+        .get(`/api/v1/admin/documents/${firstDocId}/download`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .buffer(true)
+        .parse((resStream, callback) => {
+          const chunks: Buffer[] = [];
+          resStream.on('data', (chunk: Buffer) => chunks.push(chunk));
+          resStream.on('end', () => callback(null, Buffer.concat(chunks)));
+        })
+        .expect(200);
+
+      expect(res.headers['content-type']).toContain('application/pdf');
+      expect(res.headers['content-disposition']).toContain('attachment');
+      expect(res.headers['content-disposition']).toContain('cedula_laura.pdf');
+      expect(Buffer.compare(res.body, pdfBytes1)).toBe(0);
+    });
+
+    it('PATCH /api/v1/admin/verifications/:id - denying keeps caregiver unverified with Spanish message and allows re-upload', async () => {
+      const rejectRes = await request(app.getHttpServer())
+        .patch(`/api/v1/admin/verifications/${verifyCaregiverProfileId}`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ status: 'REJECTED' })
+        .expect(200);
+
+      expect(rejectRes.body.isDocumentVerified).toBe(false);
+      expect(rejectRes.body.verificationStatus).toBe('REJECTED');
+      expect(rejectRes.body.verificationMessage).toBe(
+        'La verificación no pasó. Por favor revisa tus documentos y vuelve a subirlos.',
+      );
+
+      const profileAfterReject = await request(app.getHttpServer())
+        .get('/api/v1/caregivers/me')
+        .set('Authorization', `Bearer ${verifyCaregiverToken}`)
+        .expect(200);
+
+      expect(profileAfterReject.body.isDocumentVerified).toBe(false);
+      expect(profileAfterReject.body.verificationStatus).toBe('REJECTED');
+      expect(profileAfterReject.body.verificationMessage).toBe(
+        'La verificación no pasó. Por favor revisa tus documentos y vuelve a subirlos.',
+      );
+
+      const reuploadRes = await request(app.getHttpServer())
+        .post('/api/v1/caregivers/me/documents')
+        .set('Authorization', `Bearer ${verifyCaregiverToken}`)
+        .field('documentType', 'ID_CARD')
+        .attach('file', pdfBytes2, 'cedula_corregida.pdf')
+        .expect(201);
+
+      secondDocId = reuploadRes.body.id;
+      uploadedPathsToCleanup.push(reuploadRes.body.fileUrl);
+      expect(secondDocId).toBeDefined();
+
+      const profileAfterReupload = await request(app.getHttpServer())
+        .get('/api/v1/caregivers/me')
+        .set('Authorization', `Bearer ${verifyCaregiverToken}`)
+        .expect(200);
+
+      expect(profileAfterReupload.body.verificationStatus).toBe('PENDING');
+      expect(profileAfterReupload.body.verificationMessage).toBeNull();
+    });
+
+    it('PATCH /api/v1/admin/verifications/:id - approving verifies caregiver and blocks further uploads', async () => {
+      const approveRes = await request(app.getHttpServer())
+        .patch(`/api/v1/admin/verifications/${verifyCaregiverProfileId}`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ status: 'APPROVED' })
+        .expect(200);
+
+      expect(approveRes.body.isDocumentVerified).toBe(true);
+      expect(approveRes.body.verificationStatus).toBe('APPROVED');
+      expect(approveRes.body.verificationMessage).toBeNull();
+
+      const blockedUploadRes = await request(app.getHttpServer())
+        .post('/api/v1/caregivers/me/documents')
+        .set('Authorization', `Bearer ${verifyCaregiverToken}`)
+        .field('documentType', 'CRIMINAL_RECORD')
+        .attach('file', pdfBytes1, 'extra.pdf')
+        .expect(403);
+
+      expect(blockedUploadRes.body.message).toBe(
+        'Tu cuenta ya está verificada. No puedes subir nuevos documentos.',
+      );
+    });
+
+    it('Admin user listing, self-ban protection, banning login & active session rejection, and unblocking', async () => {
+      const regClient = await request(app.getHttpServer())
+        .post('/api/v1/auth/register')
+        .send({
+          email: 'e2e-ban-client@example.com',
+          password: 'Password123!',
+          firstName: 'Mateo',
+          lastName: 'Vargas',
+          phone: '+573001119988',
+          role: UserRole.CLIENT,
+        })
+        .expect(201);
+
+      banClientId = regClient.body.id;
+
+      const loginClient = await request(app.getHttpServer())
+        .post('/api/v1/auth/login')
+        .send({
+          email: 'e2e-ban-client@example.com',
+          password: 'Password123!',
+        })
+        .expect(200);
+      banClientToken = loginClient.body.access_token;
+
+      const usersRes = await request(app.getHttpServer())
+        .get('/api/v1/admin/users?limit=100')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .expect(200);
+
+      expect(usersRes.body.data.some((u: { id: string }) => u.id === banClientId)).toBe(true);
+      expect(usersRes.body.data.some((u: { role: string }) => u.role === UserRole.CAREGIVER)).toBe(true);
+
+      const adminMe = await request(app.getHttpServer())
+        .get('/api/v1/users/me')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .expect(200);
+
+      await request(app.getHttpServer())
+        .patch(`/api/v1/admin/users/${adminMe.body.id}/status`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ isActive: false, suspensionReason: 'Self ban test' })
+        .expect(403);
+
+      await request(app.getHttpServer())
+        .patch(`/api/v1/admin/users/${banClientId}/status`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ isActive: false, suspensionReason: 'Comportamiento inapropiado' })
+        .expect(200);
+
+      const bannedLogin = await request(app.getHttpServer())
+        .post('/api/v1/auth/login')
+        .send({
+          email: 'e2e-ban-client@example.com',
+          password: 'Password123!',
+        })
+        .expect(403);
+
+      expect(bannedLogin.body.message).toBe(
+        'Tu cuenta está vetada. Por favor, comunícate con el administrador.',
+      );
+
+      const bannedSession = await request(app.getHttpServer())
+        .get('/api/v1/users/me')
+        .set('Authorization', `Bearer ${banClientToken}`)
+        .expect(403);
+
+      expect(bannedSession.body.message).toBe(
+        'Tu cuenta está vetada. Por favor, comunícate con el administrador.',
+      );
+
+      await request(app.getHttpServer())
+        .patch(`/api/v1/admin/users/${banClientId}/status`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ isActive: true })
+        .expect(200);
+
+      await request(app.getHttpServer())
+        .post('/api/v1/auth/login')
+        .send({
+          email: 'e2e-ban-client@example.com',
+          password: 'Password123!',
+        })
+        .expect(200);
     });
   });
 });

@@ -274,7 +274,7 @@ describe('AuthService', () => {
         ForbiddenException,
       );
       await expect(authService.login(loginDto)).rejects.toThrow(
-        'Usuario suspendido o inactivo',
+        'Tu cuenta está vetada. Por favor, comunícate con el administrador.',
       );
     });
   });

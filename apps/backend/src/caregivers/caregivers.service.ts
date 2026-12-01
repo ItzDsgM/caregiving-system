@@ -15,8 +15,13 @@ import { UpdateCaregiverProfileDto } from './dtos/update-caregiver-profile.dto';
 import { UploadDocumentDto } from './dtos/upload-document.dto';
 import { SearchCaregiversDto } from './dtos/search-caregivers.dto';
 import { VerificationStatus } from '../common/enums/verification-status.enum';
+import { CaregiverVerificationStatus } from '../common/enums/caregiver-verification-status.enum';
 import { DocumentType } from '../common/enums/document-type.enum';
 import { UserRole } from '../common/enums/user-role.enum';
+import {
+  ALREADY_VERIFIED_DELETE_MESSAGE,
+  ALREADY_VERIFIED_UPLOAD_MESSAGE,
+} from '../common/constants/messages';
 
 @Injectable()
 export class CaregiversService {
@@ -45,6 +50,13 @@ export class CaregiversService {
 
     if (!profile) {
       throw new NotFoundException('Caregiver profile was not found');
+    }
+
+    if (
+      profile.isDocumentVerified &&
+      profile.verificationStatus !== CaregiverVerificationStatus.APPROVED
+    ) {
+      profile.verificationStatus = CaregiverVerificationStatus.APPROVED;
     }
 
     return profile;
@@ -87,6 +99,14 @@ export class CaregiversService {
   ): Promise<CaregiverDocument> {
     const profile = await this.getMyProfile(userId);
 
+    if (
+      profile.isDocumentVerified ||
+      profile.verificationStatus === CaregiverVerificationStatus.APPROVED
+    ) {
+      await this.cleanupUploadedFile(file);
+      throw new ForbiddenException(ALREADY_VERIFIED_UPLOAD_MESSAGE);
+    }
+
     let filename: string;
     if (file && file.filename) {
       filename = path.basename(file.filename.trim());
@@ -97,19 +117,61 @@ export class CaregiversService {
     }
 
     if (!filename || filename === '.' || filename === '..') {
+      await this.cleanupUploadedFile(file);
       throw new BadRequestException('A valid file is required for document upload');
     }
 
     const fileUrl = `/uploads/documents/${filename}`;
+    const originalName = file?.originalname
+      ? path.basename(file.originalname.trim())
+      : filename;
+    const mimeType = file?.mimetype || this.inferMimeType(filename);
 
     const document = this.documentRepository.create({
       caregiverProfileId: profile.id,
       documentType: uploadDto?.documentType || DocumentType.ID_CARD,
       fileUrl,
+      originalName,
+      mimeType,
       verificationStatus: VerificationStatus.PENDING,
     });
 
-    return this.documentRepository.save(document);
+    const savedDoc = await this.documentRepository.save(document);
+
+    await this.profileRepository.update(profile.id, {
+      verificationStatus: CaregiverVerificationStatus.PENDING,
+      verificationMessage: null,
+    });
+
+    return savedDoc;
+  }
+
+  private async cleanupUploadedFile(file?: Express.Multer.File): Promise<void> {
+    if (!file?.path) {
+      return;
+    }
+    try {
+      const uploadsRoot = path.resolve('./uploads/documents');
+      const resolvedPath = path.resolve(file.path);
+      if (
+        resolvedPath.startsWith(uploadsRoot + path.sep) &&
+        fs.existsSync(resolvedPath)
+      ) {
+        await fs.promises.unlink(resolvedPath);
+      }
+    } catch (error) {
+      this.logger.warn(
+        `Failed to clean up rejected upload file: ${(error as Error).message}`,
+      );
+    }
+  }
+
+  private inferMimeType(filename: string): string {
+    const ext = path.extname(filename).toLowerCase();
+    if (ext === '.pdf') return 'application/pdf';
+    if (ext === '.jpg' || ext === '.jpeg') return 'image/jpeg';
+    if (ext === '.png') return 'image/png';
+    return 'application/octet-stream';
   }
 
   /**
@@ -128,6 +190,13 @@ export class CaregiversService {
     documentId: string,
   ): Promise<{ message: string }> {
     const profile = await this.getMyProfile(userId);
+
+    if (
+      profile.isDocumentVerified ||
+      profile.verificationStatus === CaregiverVerificationStatus.APPROVED
+    ) {
+      throw new ForbiddenException(ALREADY_VERIFIED_DELETE_MESSAGE);
+    }
 
     const document = await this.documentRepository.findOne({
       where: { id: documentId },
@@ -164,6 +233,16 @@ export class CaregiversService {
     }
 
     await this.documentRepository.remove(document);
+
+    const remainingDocs = (profile.documents || []).filter((d) => d.id !== document.id);
+    if (
+      remainingDocs.length === 0 &&
+      profile.verificationStatus === CaregiverVerificationStatus.PENDING
+    ) {
+      await this.profileRepository.update(profile.id, {
+        verificationStatus: CaregiverVerificationStatus.UNVERIFIED,
+      });
+    }
 
     return { message: 'Document removed successfully' };
   }

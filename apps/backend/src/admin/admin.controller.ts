@@ -5,11 +5,16 @@ import {
   Patch,
   Param,
   Body,
+  Query,
+  Res,
+  StreamableFile,
   UseGuards,
   UseInterceptors,
   ClassSerializerInterceptor,
 } from '@nestjs/common';
 import { ApiTags, ApiBearerAuth, ApiOperation, ApiResponse, ApiParam } from '@nestjs/swagger';
+import type { Response } from 'express';
+import * as fs from 'fs';
 import { AdminService } from './admin.service';
 import { AdminSeedService } from './admin-seed.service';
 import { VerifyDocumentDto } from './dtos/verify-document.dto';
@@ -17,10 +22,15 @@ import { UpdateUserStatusDto } from './dtos/update-user-status.dto';
 import { UpdateUserRoleDto } from './dtos/update-user-role.dto';
 import { BulkCreateUsersDto } from './dtos/bulk-create-users.dto';
 import { BulkVerifyDocumentsDto } from './dtos/bulk-verify-documents.dto';
+import { FilterAdminUsersDto } from './dtos/filter-admin-users.dto';
+import { FilterVerificationsDto } from './dtos/filter-verifications.dto';
+import { ReviewCaregiverVerificationDto } from './dtos/review-caregiver-verification.dto';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../common/guards/roles.guard';
 import { Roles } from '../common/decorators/roles.decorator';
+import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { UserRole } from '../common/enums/user-role.enum';
+import { User } from '../users/entities/user.entity';
 
 @ApiTags('Admin')
 @ApiBearerAuth('access-token')
@@ -92,6 +102,55 @@ export class AdminController {
   })
   async getPendingDocuments() {
     return this.adminService.getPendingDocuments();
+  }
+
+  /**
+   * Lists caregiver verification requests grouped by caregiver profile.
+   */
+  @Get('verifications')
+  @ApiOperation({ summary: 'List caregiver verification requests with caregiver info and documents' })
+  @ApiResponse({ status: 200, description: 'List of caregiver verification requests' })
+  async getVerifications(@Query() query: FilterVerificationsDto) {
+    return this.adminService.getVerifications(query.status);
+  }
+
+  /**
+   * Allows ("Permitir") or denies ("No permitir") a caregiver's verification request.
+   */
+  @Patch('verifications/:caregiverProfileId')
+  @ApiOperation({ summary: 'Approve (Permitir) or deny (No permitir) a caregiver verification request' })
+  @ApiParam({ name: 'caregiverProfileId', description: 'CaregiverProfile UUID or Caregiver User UUID' })
+  @ApiResponse({ status: 200, description: 'Caregiver verification status updated' })
+  async reviewCaregiverVerification(
+    @Param('caregiverProfileId') caregiverProfileId: string,
+    @Body() dto: ReviewCaregiverVerificationDto,
+  ) {
+    return this.adminService.reviewCaregiverVerification(caregiverProfileId, dto);
+  }
+
+  /**
+   * Downloads an uploaded caregiver document (Admin-only, authenticated, safe path resolution).
+   */
+  @Get('documents/:id/download')
+  @ApiOperation({ summary: 'Download a caregiver document file (Admin only)' })
+  @ApiParam({ name: 'id', description: 'CaregiverDocument UUID' })
+  @ApiResponse({ status: 200, description: 'Document file stream with attachment headers' })
+  @ApiResponse({ status: 404, description: 'Document or physical file not found' })
+  async downloadDocument(
+    @Param('id') id: string,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<StreamableFile> {
+    const { filePath, contentType, filename } =
+      await this.adminService.getDocumentForDownload(id);
+
+    const encodedFilename = encodeURIComponent(filename);
+    res.set({
+      'Content-Type': contentType,
+      'Content-Disposition': `attachment; filename="${filename}"; filename*=UTF-8''${encodedFilename}`,
+    });
+
+    const stream = fs.createReadStream(filePath);
+    return new StreamableFile(stream);
   }
 
   /**
@@ -335,8 +394,18 @@ export class AdminController {
   }
 
   /**
+   * Lists platform users (caregivers, clients, admins) with filtering and pagination.
+   */
+  @Get('users')
+  @ApiOperation({ summary: 'List users with filtering by role, active status, and search (Admin only)' })
+  @ApiResponse({ status: 200, description: 'Paginated list of platform users' })
+  async getUsers(@Query() query: FilterAdminUsersDto) {
+    return this.adminService.getUsers(query);
+  }
+
+  /**
    * Modifies account activation status (active or suspended) and triggers cascade ripple effects.
-   * Prohibits suspension of administrators.
+   * Prohibits suspension of administrators or self-suspension.
    *
    * @param id - UUID of the target user.
    * @param dto - Status payload with activation flag and mandatory suspension reason.
@@ -414,8 +483,9 @@ export class AdminController {
   async updateUserStatus(
     @Param('id') id: string,
     @Body() dto: UpdateUserStatusDto,
+    @CurrentUser() currentUser?: User,
   ) {
-    return this.adminService.updateUserStatus(id, dto);
+    return this.adminService.updateUserStatus(id, dto, currentUser?.id);
   }
 
   /**

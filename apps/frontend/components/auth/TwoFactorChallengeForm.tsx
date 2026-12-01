@@ -16,6 +16,7 @@ import { ModalDialog } from '@/components/ui/ModalDialog';
 import { useToast } from '@/components/ui/ToastRegion';
 import { ApiError } from '@/lib/api';
 import { getRoleDashboardPath, useAuth } from '@/lib/auth';
+import { BANNED_FALLBACK_MESSAGE } from '@/lib/constants';
 import { formatMaskedEmail } from '@/lib/format';
 import { OtpCodeInput } from './OtpCodeInput';
 import { sanitizeInternalRedirect } from './authHelpers';
@@ -41,7 +42,7 @@ export function TwoFactorChallengeForm() {
 
   const [suspendedModalOpen, setSuspendedModalOpen] = useState(false);
   const [suspendedMessage, setSuspendedMessage] = useState(
-    'Usuario suspendido o inactivo',
+    BANNED_FALLBACK_MESSAGE,
   );
 
   useEffect(() => {
@@ -133,9 +134,7 @@ export function TwoFactorChallengeForm() {
       router.refresh();
     } catch (err) {
       if (err instanceof ApiError && err.statusCode === 403) {
-        setSuspendedMessage(
-          err.message || 'Usuario suspendido o inactivo',
-        );
+        setSuspendedMessage(err.message || BANNED_FALLBACK_MESSAGE);
         setSuspendedModalOpen(true);
       } else if (err instanceof ApiError && err.statusCode === 401) {
         setServerError(
@@ -229,8 +228,8 @@ export function TwoFactorChallengeForm() {
       <ModalDialog
         open={suspendedModalOpen}
         onClose={() => setSuspendedModalOpen(false)}
-        title="Cuenta suspendida o inactiva"
-        description="El acceso a esta cuenta se encuentra restringido temporalmente."
+        title="Cuenta vetada"
+        description="El acceso a esta cuenta se encuentra restringido por el administrador."
         size="sm"
         footer={
           <>
@@ -241,11 +240,11 @@ export function TwoFactorChallengeForm() {
               Entendido
             </Button>
             <a
-              href="mailto:soporte@careconnect.co?subject=Revisi%C3%B3n%20de%20cuenta%20suspendida"
+              href="mailto:soporte@careconnect.co?subject=Revisi%C3%B3n%20de%20cuenta%20vetada"
               className={buttonVariants({ variant: 'primary' })}
             >
               <Mail className="h-4 w-4" aria-hidden />
-              Contactar a soporte
+              Contactar al administrador
             </a>
           </>
         }

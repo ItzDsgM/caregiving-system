@@ -34,6 +34,12 @@ export class CaregiverDocument {
   @Column({ type: 'varchar', length: 500 })
   fileUrl: string;
 
+  @Column({ type: 'varchar', length: 255, nullable: true })
+  originalName: string | null;
+
+  @Column({ type: 'varchar', length: 100, nullable: true })
+  mimeType: string | null;
+
   @Column({
     type: 'enum',
     enum: VerificationStatus,

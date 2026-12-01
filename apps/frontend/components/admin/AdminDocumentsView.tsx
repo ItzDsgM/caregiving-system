@@ -1,27 +1,23 @@
 'use client';
 
-import React, {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  ViewTransition,
-} from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
-  BadgeCheck,
   CheckCircle2,
-  Clock,
+  Download,
+  Eye,
   FileCheck2,
+  FileText,
+  Mail,
   MapPin,
+  Phone,
   RefreshCw,
   Search,
   ShieldAlert,
   XCircle,
 } from 'lucide-react';
-import { BulkVerifyModal } from '@/components/admin/BulkVerifyModal';
 import { DocumentPreviewPane } from '@/components/admin/DocumentPreviewPane';
+import { BadgeVerified } from '@/components/ui/BadgeVerified';
 import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { StatusBadge } from '@/components/ui/StatusBadge';
@@ -29,12 +25,23 @@ import { useToast } from '@/components/ui/ToastRegion';
 import { adminApi, ApiError } from '@/lib/api';
 import {
   DOCUMENT_TYPE_LABELS,
-  DOCUMENT_TYPE_OPTIONS,
-  REQUIRED_VERIFICATION_DOC_TYPES,
+  PROFILE_VERIFICATION_STATUS_LABELS,
 } from '@/lib/constants';
-import { formatDate, formatFullName, formatRelativeTime } from '@/lib/format';
-import { moveFocusToAdjacentItem } from '@/lib/motion';
-import type { DocumentType, PendingDocumentItem } from '@/lib/types';
+import { formatDate, formatFullName } from '@/lib/format';
+import type {
+  AdminVerificationDocument,
+  AdminVerificationRequest,
+  ProfileVerificationStatus,
+} from '@/lib/types';
+
+type VerificationFilter = 'ALL' | ProfileVerificationStatus;
+
+const STATUS_SORT_PRIORITY: Record<ProfileVerificationStatus, number> = {
+  PENDING: 0,
+  REJECTED: 1,
+  UNVERIFIED: 2,
+  APPROVED: 3,
+};
 
 function DocumentsQueueSkeleton() {
   return (
@@ -48,60 +55,112 @@ function DocumentsQueueSkeleton() {
   );
 }
 
+function getDocumentDisplayName(doc: AdminVerificationDocument): string {
+  if (doc.originalName?.trim()) return doc.originalName.trim();
+  const parts = doc.fileUrl.split('/').filter(Boolean);
+  return parts[parts.length - 1] || `documento-${doc.id}`;
+}
+
+function renderRequestBadge(req: AdminVerificationRequest) {
+  if (req.isDocumentVerified || req.verificationStatus === 'APPROVED') {
+    return (
+      <BadgeVerified
+        verified={true}
+        label={PROFILE_VERIFICATION_STATUS_LABELS.APPROVED}
+      />
+    );
+  }
+  if (req.verificationStatus === 'REJECTED') {
+    return (
+      <BadgeVerified
+        status="REJECTED"
+        label={PROFILE_VERIFICATION_STATUS_LABELS.REJECTED}
+      />
+    );
+  }
+  return (
+    <BadgeVerified
+      status="PENDING"
+      label={
+        PROFILE_VERIFICATION_STATUS_LABELS[req.verificationStatus] ??
+        'En revisión'
+      }
+    />
+  );
+}
+
 /**
- * F2 Document Verification Queue (Persona / Stripe Identity Master-Detail Split).
+ * Caregiver Document Verification Review Console for the Admin.
+ * Lists caregiver verification requests, allows authenticated document download & preview,
+ * and submits Permitir (APPROVED) or No permitir (REJECTED) decisions.
  */
 export function AdminDocumentsView() {
   const toast = useToast();
   const notesInputRef = useRef<HTMLTextAreaElement | null>(null);
-  const queueContainerRef = useRef<HTMLDivElement | null>(null);
-  const queueItemRefs = useRef<Map<string, HTMLDivElement>>(new Map());
 
-  const [docs, setDocs] = useState<PendingDocumentItem[]>([]);
+  const [requests, setRequests] = useState<AdminVerificationRequest[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const [searchQuery, setSearchQuery] = useState('');
-  const [docTypeFilter, setDocTypeFilter] = useState<'ALL' | DocumentType>('ALL');
+  const [statusFilter, setStatusFilter] = useState<VerificationFilter>('ALL');
+  const [activeProfileId, setActiveProfileId] = useState<string | null>(null);
   const [activeDocId, setActiveDocId] = useState<string | null>(null);
-  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
 
   const [adminNotes, setAdminNotes] = useState('');
-  const [notesTouched, setNotesTouched] = useState(false);
-  const [notesError, setNotesError] = useState<string | null>(null);
-  const [isSubmittingSingle, setIsSubmittingSingle] = useState<
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [isSubmittingDecision, setIsSubmittingDecision] = useState<
     'APPROVED' | 'REJECTED' | null
   >(null);
+  const [downloadingDocId, setDownloadingDocId] = useState<string | null>(null);
 
-  const [bulkModalDecision, setBulkModalDecision] = useState<
-    'APPROVED' | 'REJECTED' | null
-  >(null);
-
-  const fetchPending = useCallback(async () => {
-    const list = await adminApi.getPendingDocuments();
+  const fetchVerifications = useCallback(async () => {
+    const list = await adminApi.getVerifications('ALL');
     return Array.isArray(list) ? list : [];
+  }, []);
+
+  const syncSelection = useCallback((list: AdminVerificationRequest[]) => {
+    setActiveProfileId((prev) => {
+      const nextProfile =
+        prev && list.some((r) => r.caregiverProfileId === prev)
+          ? list.find((r) => r.caregiverProfileId === prev)!
+          : (list[0] ?? null);
+      if (!nextProfile) {
+        setActiveDocId(null);
+        return null;
+      }
+      setActiveDocId((prevDoc) =>
+        prevDoc && nextProfile.documents.some((d) => d.id === prevDoc)
+          ? prevDoc
+          : (nextProfile.documents[0]?.id ?? null),
+      );
+      return nextProfile.caregiverProfileId;
+    });
   }, []);
 
   useEffect(() => {
     let active = true;
 
-    fetchPending()
+    fetchVerifications()
       .then((list) => {
         if (!active) return;
-        setDocs(list);
-        setActiveDocId((prev) =>
-          prev && list.some((d) => d.id === prev) ? prev : (list[0]?.id ?? null),
+        const sorted = [...list].sort(
+          (a, b) =>
+            (STATUS_SORT_PRIORITY[a.verificationStatus] ?? 9) -
+            (STATUS_SORT_PRIORITY[b.verificationStatus] ?? 9),
         );
+        setRequests(sorted);
+        syncSelection(sorted);
         setLoadError(null);
       })
       .catch((err: unknown) => {
         if (!active) return;
-        const msg =
+        setLoadError(
           err instanceof ApiError
             ? err.message
-            : 'No pudimos cargar la cola de documentos pendientes.';
-        setLoadError(msg);
+            : 'No pudimos cargar las solicitudes de verificación documental.',
+        );
       })
       .finally(() => {
         if (active) setIsLoading(false);
@@ -110,219 +169,174 @@ export function AdminDocumentsView() {
     return () => {
       active = false;
     };
-  }, [fetchPending]);
+  }, [fetchVerifications, syncSelection]);
 
   const handleRefresh = async () => {
     setIsRefreshing(true);
     setLoadError(null);
     try {
-      const list = await fetchPending();
-      setDocs(list);
-      setSelectedIds((prev) => {
-        const next = new Set<string>();
-        for (const doc of list) {
-          if (prev.has(doc.id)) next.add(doc.id);
-        }
-        return next;
-      });
-      setActiveDocId((prev) =>
-        prev && list.some((d) => d.id === prev) ? prev : (list[0]?.id ?? null),
+      const list = await fetchVerifications();
+      const sorted = [...list].sort(
+        (a, b) =>
+          (STATUS_SORT_PRIORITY[a.verificationStatus] ?? 9) -
+          (STATUS_SORT_PRIORITY[b.verificationStatus] ?? 9),
       );
+      setRequests(sorted);
+      syncSelection(sorted);
     } catch (err: unknown) {
-      toast.apiError(err, 'No pudimos actualizar la cola documental.');
+      toast.apiError(err, 'No pudimos actualizar las solicitudes.');
     } finally {
       setIsRefreshing(false);
     }
   };
 
-  const filteredDocs = useMemo(() => {
+  const statusCounts = useMemo(() => {
+    const counts = { ALL: requests.length, PENDING: 0, APPROVED: 0, REJECTED: 0 };
+    for (const req of requests) {
+      if (req.verificationStatus === 'PENDING') counts.PENDING += 1;
+      else if (req.verificationStatus === 'APPROVED' || req.isDocumentVerified)
+        counts.APPROVED += 1;
+      else if (req.verificationStatus === 'REJECTED') counts.REJECTED += 1;
+    }
+    return counts;
+  }, [requests]);
+
+  const filteredRequests = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return docs.filter((doc) => {
-      if (docTypeFilter !== 'ALL' && doc.documentType !== docTypeFilter) {
-        return false;
+    return requests.filter((req) => {
+      if (statusFilter !== 'ALL') {
+        const effectiveStatus: ProfileVerificationStatus =
+          req.isDocumentVerified ? 'APPROVED' : req.verificationStatus;
+        if (effectiveStatus !== statusFilter) return false;
       }
       if (!q) return true;
       const fullName = formatFullName(
-        doc.caregiver.firstName,
-        doc.caregiver.lastName,
+        req.caregiver.firstName,
+        req.caregiver.lastName,
       ).toLowerCase();
-      const email = (doc.caregiver.email || '').toLowerCase();
-      const city = (doc.caregiver.city || '').toLowerCase();
-      const typeLabel = (
-        DOCUMENT_TYPE_LABELS[doc.documentType] ?? doc.documentType
-      ).toLowerCase();
+      const email = (req.caregiver.email || '').toLowerCase();
+      const city = (req.caregiver.city || '').toLowerCase();
       return (
         fullName.includes(q) ||
         email.includes(q) ||
         city.includes(q) ||
-        typeLabel.includes(q) ||
-        doc.id.toLowerCase().includes(q)
+        req.caregiverProfileId.toLowerCase().includes(q)
       );
     });
-  }, [docs, searchQuery, docTypeFilter]);
+  }, [requests, searchQuery, statusFilter]);
+
+  const activeRequest = useMemo(() => {
+    if (filteredRequests.length === 0) {
+      return (
+        requests.find((r) => r.caregiverProfileId === activeProfileId) ?? null
+      );
+    }
+    return (
+      filteredRequests.find((r) => r.caregiverProfileId === activeProfileId) ??
+      filteredRequests[0] ??
+      null
+    );
+  }, [requests, filteredRequests, activeProfileId]);
 
   const activeDoc = useMemo(() => {
-    if (filteredDocs.length === 0) return docs.find((d) => d.id === activeDocId) ?? null;
+    if (!activeRequest || activeRequest.documents.length === 0) return null;
     return (
-      filteredDocs.find((d) => d.id === activeDocId) ?? filteredDocs[0] ?? null
+      activeRequest.documents.find((d) => d.id === activeDocId) ??
+      activeRequest.documents[0] ??
+      null
     );
-  }, [docs, filteredDocs, activeDocId]);
+  }, [activeRequest, activeDocId]);
 
-  const caregiverPendingDocs = useMemo(() => {
-    if (!activeDoc) return [];
-    return docs.filter(
-      (d) => d.caregiverProfileId === activeDoc.caregiverProfileId,
-    );
-  }, [docs, activeDoc]);
-
-  const selectedDocsList = useMemo(
-    () => docs.filter((d) => selectedIds.has(d.id)),
-    [docs, selectedIds],
-  );
-
-  const allFilteredSelected =
-    filteredDocs.length > 0 &&
-    filteredDocs.every((doc) => selectedIds.has(doc.id));
-
-  const handleSelectDoc = (docId: string) => {
-    setActiveDocId(docId);
+  const handleSelectRequest = (req: AdminVerificationRequest) => {
+    setActiveProfileId(req.caregiverProfileId);
+    setActiveDocId(req.documents[0]?.id ?? null);
     setAdminNotes('');
-    setNotesTouched(false);
-    setNotesError(null);
+    setActionError(null);
   };
 
-  const toggleItemSelection = (docId: string) => {
-    setSelectedIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(docId)) {
-        next.delete(docId);
-      } else {
-        next.add(docId);
-      }
-      return next;
-    });
-  };
-
-  const toggleSelectAllFiltered = () => {
-    setSelectedIds((prev) => {
-      const next = new Set(prev);
-      if (allFilteredSelected) {
-        for (const doc of filteredDocs) {
-          next.delete(doc.id);
-        }
-      } else {
-        for (const doc of filteredDocs) {
-          next.add(doc.id);
-        }
-      }
-      return next;
-    });
-  };
-
-  const removeProcessedIds = (processedIds: string[]) => {
-    if (processedIds.length === 1) {
-      const itemEl = queueItemRefs.current.get(processedIds[0]) ?? null;
-      moveFocusToAdjacentItem(itemEl, queueContainerRef.current);
-    }
-
-    const processedSet = new Set(processedIds);
-    const remaining = docs.filter((d) => !processedSet.has(d.id));
-    React.startTransition(() => {
-      setDocs(remaining);
-      setSelectedIds((prev) => {
-        const next = new Set<string>();
-        for (const id of prev) {
-          if (!processedSet.has(id)) next.add(id);
-        }
-        return next;
-      });
-      setActiveDocId((prev) => {
-        if (prev && !processedSet.has(prev)) return prev;
-        return remaining[0]?.id ?? null;
-      });
-      setAdminNotes('');
-      setNotesTouched(false);
-      setNotesError(null);
-    });
-  };
-
-  const handleSingleDecision = async (decision: 'APPROVED' | 'REJECTED') => {
-    if (!activeDoc) return;
-    setNotesTouched(true);
-    setNotesError(null);
-
-    const trimmed = adminNotes.trim();
-    if (decision === 'REJECTED' && trimmed.length === 0) {
-      setNotesError(
-        'Debes ingresar el motivo del rechazo en las notas del auditor.',
+  const handleDownloadDocument = async (doc: AdminVerificationDocument) => {
+    if (downloadingDocId) return;
+    setDownloadingDocId(doc.id);
+    try {
+      const filename = await adminApi.downloadDocument(
+        doc.id,
+        getDocumentDisplayName(doc),
       );
-      notesInputRef.current?.focus();
-      return;
+      toast.success('Documento descargado', `Se descargó ${filename}.`);
+    } catch (err: unknown) {
+      toast.apiError(err, 'No pudimos descargar el documento.');
+    } finally {
+      setDownloadingDocId(null);
     }
+  };
+
+  const handleDecision = async (decision: 'APPROVED' | 'REJECTED') => {
+    if (!activeRequest || isSubmittingDecision) return;
+    setActionError(null);
 
     if (adminNotes.length > 500) {
-      setNotesError('Las notas no pueden exceder 500 caracteres.');
+      setActionError('Las notas no pueden exceder 500 caracteres.');
       notesInputRef.current?.focus();
       return;
     }
 
-    setIsSubmittingSingle(decision);
+    const trimmed = adminNotes.trim();
+    setIsSubmittingDecision(decision);
     try {
-      await adminApi.verifyDocument(activeDoc.id, {
-        status: decision,
-        ...(trimmed ? { adminNotes: trimmed } : {}),
-      });
-
-      const docLabel =
-        DOCUMENT_TYPE_LABELS[activeDoc.documentType] ?? activeDoc.documentType;
-      const caregiverName = formatFullName(
-        activeDoc.caregiver.firstName,
-        activeDoc.caregiver.lastName,
+      const updated = await adminApi.reviewVerification(
+        activeRequest.caregiverProfileId,
+        {
+          status: decision,
+          ...(trimmed ? { adminNotes: trimmed } : {}),
+        },
       );
 
-      removeProcessedIds([activeDoc.id]);
+      setRequests((prev) =>
+        prev.map((item) =>
+          item.caregiverProfileId === updated.caregiverProfileId
+            ? updated
+            : item,
+        ),
+      );
+      setAdminNotes('');
+
+      const caregiverName = formatFullName(
+        activeRequest.caregiver.firstName,
+        activeRequest.caregiver.lastName,
+      );
 
       if (decision === 'APPROVED') {
         toast.success(
-          'Documento aprobado',
-          `${docLabel} de ${caregiverName} fue aprobado correctamente.`,
+          'Verificación permitida',
+          `${caregiverName} ahora cuenta con verificación aprobada.`,
         );
       } else {
         toast.info(
-          'Documento rechazado',
-          `${docLabel} de ${caregiverName} fue rechazado y notificado en el perfil.`,
+          'Verificación no permitida',
+          `Se notificó a ${caregiverName} para que revise y vuelva a subir sus documentos.`,
         );
       }
     } catch (err: unknown) {
-      toast.apiError(err, 'No pudimos registrar el dictamen del documento.');
+      const msg =
+        err instanceof ApiError
+          ? err.message
+          : 'No pudimos registrar la decisión de verificación.';
+      setActionError(msg);
+      toast.apiError(err, msg);
     } finally {
-      setIsSubmittingSingle(null);
+      setIsSubmittingDecision(null);
     }
-  };
-
-  const handleBulkSuccess = (
-    verifiedIds: string[],
-    decision: 'APPROVED' | 'REJECTED',
-  ) => {
-    setBulkModalDecision(null);
-    removeProcessedIds(verifiedIds);
-    toast.success(
-      decision === 'APPROVED'
-        ? 'Lote documental aprobado'
-        : 'Lote documental rechazado',
-      `Se procesaron ${verifiedIds.length} documento(s) correctamente.`,
-    );
   };
 
   if (isLoading) {
     return <DocumentsQueueSkeleton />;
   }
 
-  if (loadError && docs.length === 0) {
+  if (loadError && requests.length === 0) {
     return (
       <EmptyState
         icon={<AlertCircle className="h-6 w-6 text-rose-600" aria-hidden />}
-        title="No pudimos cargar la cola documental"
+        title="No pudimos cargar las verificaciones"
         description={loadError}
         action={
           <Button onClick={handleRefresh} loading={isRefreshing}>
@@ -333,27 +347,24 @@ export function AdminDocumentsView() {
     );
   }
 
-  const isMandatoryForBadge = activeDoc
-    ? REQUIRED_VERIFICATION_DOC_TYPES.includes(activeDoc.documentType)
-    : false;
-
   return (
     <div className="space-y-3">
-      {/* Compact Header */}
+      {/* Header */}
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
-            Cola de Moderación Documental
+            Verificación Documental de Cuidadores
           </h1>
           <p className="text-xs text-slate-600 sm:text-sm">
-            Audita cédulas, antecedentes y certificados de cuidadores con
-            verificación individual o masiva.
+            Revisa y descarga los documentos subidos por cada cuidador para
+            permitir o no permitir la verificación de su cuenta.
           </p>
         </div>
 
         <div className="flex items-center gap-2">
           <span className="rounded-full border border-amber-200 bg-amber-50 px-3 py-1 font-mono text-xs font-semibold text-amber-800 tabular-nums">
-            {docs.length} pendiente{docs.length === 1 ? '' : 's'}
+            {statusCounts.PENDING} pendiente
+            {statusCounts.PENDING === 1 ? '' : 's'}
           </span>
           <Button
             type="button"
@@ -369,11 +380,11 @@ export function AdminDocumentsView() {
       </div>
 
       {/* Master-Detail Split */}
-      {docs.length === 0 ? (
+      {requests.length === 0 ? (
         <EmptyState
           icon={<FileCheck2 className="h-6 w-6 text-emerald-600" aria-hidden />}
-          title="No hay documentos pendientes por moderar"
-          description="Todos los archivos cargados por los cuidadores han sido dictaminados."
+          title="No hay solicitudes de verificación documental"
+          description="Cuando un cuidador cargue documentos de verificación aparecerá aquí."
           action={
             <Button
               type="button"
@@ -387,13 +398,12 @@ export function AdminDocumentsView() {
           }
         />
       ) : (
-        <div className="grid grid-cols-1 gap-4 lg:h-[calc(100dvh-11.5rem)] lg:min-h-[560px] lg:grid-cols-12">
-          {/* Left Panel (5 cols ~ 38-42%): Queue + Bulk Bar */}
+        <div className="grid grid-cols-1 gap-4 lg:h-[calc(100dvh-11.5rem)] lg:min-h-[600px] lg:grid-cols-12">
+          {/* Left Panel: Caregiver Requests */}
           <section
-            aria-label="Lista de documentos pendientes"
+            aria-label="Solicitudes de cuidadores"
             className="flex min-h-[380px] flex-col overflow-hidden rounded-[12px] border border-slate-200 bg-white shadow-2xs lg:col-span-5 lg:min-h-0"
           >
-            {/* Queue Search & Filter */}
             <div className="space-y-2.5 border-b border-slate-200 p-3.5">
               <div className="relative">
                 <Search
@@ -404,290 +414,276 @@ export function AdminDocumentsView() {
                   type="search"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Buscar por cuidador, correo, ciudad o tipo..."
-                  aria-label="Buscar en cola de documentos"
+                  placeholder="Buscar cuidador por nombre, correo o ciudad..."
+                  aria-label="Buscar solicitudes de verificación"
                   className="h-9 w-full rounded-[8px] border border-slate-200 bg-slate-50 pr-3 pl-9 text-xs text-slate-900 placeholder:text-slate-400 focus:border-teal-600 focus:bg-white focus:outline-none"
                 />
               </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={allFilteredSelected}
-                    onChange={toggleSelectAllFiltered}
-                    disabled={filteredDocs.length === 0}
-                    className="h-4 w-4 rounded border-slate-300"
-                  />
-                  <span>
-                    Seleccionar visibles (
-                    <span className="font-mono tabular-nums">
-                      {filteredDocs.length}
-                    </span>
-                    )
-                  </span>
-                </label>
-
-                <select
-                  value={docTypeFilter}
-                  onChange={(e) =>
-                    setDocTypeFilter(e.target.value as 'ALL' | DocumentType)
-                  }
-                  aria-label="Filtrar por tipo documental"
-                  className="h-8 rounded-[8px] border border-slate-200 bg-white px-2 text-xs text-slate-700 focus:border-teal-600 focus:outline-none"
-                >
-                  <option value="ALL">Todos los tipos</option>
-                  {DOCUMENT_TYPE_OPTIONS.map((opt) => (
-                    <option key={opt.value} value={opt.value}>
-                      {opt.label}
-                    </option>
-                  ))}
-                </select>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {(
+                  [
+                    { key: 'ALL', label: `Todas (${statusCounts.ALL})` },
+                    {
+                      key: 'PENDING',
+                      label: `Pendientes (${statusCounts.PENDING})`,
+                    },
+                    {
+                      key: 'REJECTED',
+                      label: `No aprobadas (${statusCounts.REJECTED})`,
+                    },
+                    {
+                      key: 'APPROVED',
+                      label: `Verificadas (${statusCounts.APPROVED})`,
+                    },
+                  ] as const
+                ).map((tab) => {
+                  const active = statusFilter === tab.key;
+                  return (
+                    <button
+                      key={tab.key}
+                      type="button"
+                      onClick={() => setStatusFilter(tab.key)}
+                      className={`rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors cursor-pointer ${
+                        active
+                          ? 'bg-teal-600 text-white'
+                          : 'border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
-            {/* Queue Items */}
-            <div
-              ref={queueContainerRef}
-              className="flex-1 divide-y divide-slate-100 overflow-y-auto"
-            >
-              {filteredDocs.length === 0 ? (
+            <div className="flex-1 divide-y divide-slate-100 overflow-y-auto">
+              {filteredRequests.length === 0 ? (
                 <div className="p-6 text-center text-xs text-slate-500">
-                  Ningún documento pendiente coincide con tu filtro actual.
+                  Ninguna solicitud coincide con el filtro actual.
                 </div>
               ) : (
-                filteredDocs.map((doc) => {
-                  const isActive = activeDoc?.id === doc.id;
-                  const isChecked = selectedIds.has(doc.id);
+                filteredRequests.map((req) => {
+                  const isActive =
+                    activeRequest?.caregiverProfileId === req.caregiverProfileId;
                   const caregiverName = formatFullName(
-                    doc.caregiver.firstName,
-                    doc.caregiver.lastName,
+                    req.caregiver.firstName,
+                    req.caregiver.lastName,
                   );
-                  const typeLabel =
-                    DOCUMENT_TYPE_LABELS[doc.documentType] ?? doc.documentType;
-                  const isRequiredBadge =
-                    REQUIRED_VERIFICATION_DOC_TYPES.includes(doc.documentType);
 
                   return (
-                    <ViewTransition
-                      key={doc.id}
-                      enter="cc-queue-item"
-                      exit="cc-queue-item"
-                      default="none"
+                    <button
+                      key={req.caregiverProfileId}
+                      type="button"
+                      onClick={() => handleSelectRequest(req)}
+                      className={`w-full px-3.5 py-3 text-left transition-colors cursor-pointer focus-visible:outline-none ${
+                        isActive
+                          ? 'border-l-[3px] border-l-teal-600 bg-teal-50/50'
+                          : 'hover:bg-slate-50'
+                      }`}
                     >
-                      <div
-                        ref={(el) => {
-                          if (el) {
-                            queueItemRefs.current.set(doc.id, el);
-                          } else {
-                            queueItemRefs.current.delete(doc.id);
-                          }
-                        }}
-                        className={`cc-virtual-item flex items-start gap-2.5 px-3.5 py-3 transition-colors ${
-                          isActive
-                            ? 'border-l-[3px] border-l-teal-600 bg-teal-50/50'
-                            : 'hover:bg-slate-50'
-                        }`}
-                      >
-                      <input
-                        type="checkbox"
-                        checked={isChecked}
-                        onChange={() => toggleItemSelection(doc.id)}
-                        aria-label={`Seleccionar ${typeLabel} de ${caregiverName}`}
-                        className="mt-1 h-4 w-4 shrink-0 rounded border-slate-300 cursor-pointer"
-                      />
-
-                      <button
-                        type="button"
-                        onClick={() => handleSelectDoc(doc.id)}
-                        className="min-w-0 flex-1 text-left cursor-pointer focus-visible:outline-none"
-                      >
-                        <div className="flex items-start justify-between gap-2">
-                          <span className="truncate text-sm font-semibold text-slate-900">
-                            {caregiverName}
-                          </span>
-                          <span
-                            title={formatDate(doc.createdAt, true)}
-                            className="inline-flex shrink-0 items-center gap-1 font-mono text-[11px] text-slate-500 tabular-nums"
-                          >
-                            <Clock className="h-3 w-3" aria-hidden />
-                            {formatRelativeTime(doc.createdAt)}
-                          </span>
-                        </div>
-
-                        <p className="mt-1 truncate text-xs font-medium text-teal-800">
-                          {typeLabel}
-                        </p>
-
-                        <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
-                          <span className="inline-flex items-center gap-1">
-                            <MapPin className="h-3 w-3" aria-hidden />
-                            {doc.caregiver.city || 'Sin ciudad'}
-                          </span>
-                          {isRequiredBadge ? (
-                            <span className="rounded-full border border-teal-200 bg-white px-1.5 py-0.5 text-[10px] font-medium text-teal-700">
-                              Requerido insignia
-                            </span>
-                          ) : null}
-                        </div>
-                      </button>
+                      <div className="flex items-start justify-between gap-2">
+                        <span className="truncate text-sm font-semibold text-slate-900">
+                          {caregiverName}
+                        </span>
+                        {renderRequestBadge(req)}
                       </div>
-                    </ViewTransition>
+
+                      <p className="mt-1 truncate text-xs text-slate-600">
+                        {req.caregiver.email}
+                      </p>
+
+                      <div className="mt-1.5 flex flex-wrap items-center gap-3 text-[11px] text-slate-500">
+                        <span className="inline-flex items-center gap-1">
+                          <MapPin className="h-3 w-3" aria-hidden />
+                          {req.caregiver.city || 'Sin ciudad'}
+                        </span>
+                        <span className="inline-flex items-center gap-1 font-mono tabular-nums">
+                          <FileText className="h-3 w-3" aria-hidden />
+                          {req.documents.length}{' '}
+                          {req.documents.length === 1
+                            ? 'documento'
+                            : 'documentos'}
+                        </span>
+                        {!req.caregiver.isActive ? (
+                          <span className="rounded-full bg-rose-100 px-1.5 py-0.5 text-[10px] font-semibold text-rose-700">
+                            Vetado
+                          </span>
+                        ) : null}
+                      </div>
+                    </button>
                   );
                 })
               )}
             </div>
-
-            {/* Bulk Action Bar */}
-            {selectedIds.size > 0 ? (
-              <div className="border-t border-teal-200 bg-teal-50/95 px-3.5 py-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <p className="text-xs font-semibold text-teal-950">
-                      Verificación Masiva
-                    </p>
-                    <p className="font-mono text-[11px] text-teal-800 tabular-nums">
-                      {selectedIds.size} seleccionado
-                      {selectedIds.size === 1 ? '' : 's'}
-                    </p>
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => setSelectedIds(new Set())}
-                    >
-                      Limpiar
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="danger-outline"
-                      size="sm"
-                      onClick={() => setBulkModalDecision('REJECTED')}
-                    >
-                      Rechazar seleccionados
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="primary"
-                      size="sm"
-                      onClick={() => setBulkModalDecision('APPROVED')}
-                    >
-                      Aprobar seleccionados
-                    </Button>
-                  </div>
-                </div>
-              </div>
-            ) : null}
           </section>
 
-          {/* Right Panel (7 cols ~ 62%): Inspector + Preview + Fixed Decision Footer */}
+          {/* Right Panel: Caregiver Details, Uploaded Documents, Preview & Decision */}
           <section
-            aria-label="Inspector documental"
-            className="flex min-h-[540px] flex-col overflow-hidden rounded-[12px] border border-slate-200 bg-white shadow-2xs lg:col-span-7 lg:min-h-0"
+            aria-label="Detalle de verificación"
+            className="flex min-h-[560px] flex-col overflow-hidden rounded-[12px] border border-slate-200 bg-white shadow-2xs lg:col-span-7 lg:min-h-0"
           >
-            {activeDoc ? (
+            {activeRequest ? (
               <>
-                {/* Inspector Header & Verification Context */}
+                {/* Caregiver Header */}
                 <div className="space-y-3 border-b border-slate-200 px-5 py-4">
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
                         <h2 className="text-base font-bold text-slate-900">
                           {formatFullName(
-                            activeDoc.caregiver.firstName,
-                            activeDoc.caregiver.lastName,
+                            activeRequest.caregiver.firstName,
+                            activeRequest.caregiver.lastName,
                           )}
                         </h2>
-                        <StatusBadge
-                          status={activeDoc.verificationStatus}
-                          domain="verification"
-                        />
+                        {renderRequestBadge(activeRequest)}
+                        {!activeRequest.caregiver.isActive ? (
+                          <StatusBadge
+                            status="INACTIVE"
+                            domain="account"
+                            label="Vetado"
+                          />
+                        ) : null}
                       </div>
-                      <p className="mt-0.5 text-xs text-slate-600">
-                        {activeDoc.caregiver.email} ·{' '}
-                        {activeDoc.caregiver.city || 'Ciudad no especificada'}
-                      </p>
-                    </div>
-
-                    <div className="text-right">
-                      <p className="text-xs font-semibold text-slate-900">
-                        {DOCUMENT_TYPE_LABELS[activeDoc.documentType] ??
-                          activeDoc.documentType}
-                      </p>
-                      <p className="font-mono text-[11px] text-slate-500 tabular-nums">
-                        Cargado: {formatDate(activeDoc.createdAt, true)}
-                      </p>
-                    </div>
-                  </div>
-
-                  {/* Verification Rule & Sibling Pending Context */}
-                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-[8px] border border-slate-200 bg-slate-50 px-3 py-2 text-xs">
-                    <div className="flex items-center gap-2 text-slate-700">
-                      <BadgeCheck
-                        className={`h-4 w-4 shrink-0 ${
-                          isMandatoryForBadge
-                            ? 'text-teal-600'
-                            : 'text-slate-500'
-                        }`}
-                        aria-hidden
-                      />
-                      <span>
-                        {isMandatoryForBadge
-                          ? 'Obligatorio para insignia: se activa automáticamente al tener Cédula y Antecedentes aprobados.'
-                          : 'Documento complementario de soporte profesional.'}
-                      </span>
-                    </div>
-
-                    {caregiverPendingDocs.length > 1 ? (
-                      <div className="flex flex-wrap items-center gap-1">
-                        <span className="font-mono text-[11px] text-slate-500">
-                          En cola ({caregiverPendingDocs.length}):
+                      <div className="mt-1 flex flex-wrap items-center gap-3 text-xs text-slate-600">
+                        <span className="inline-flex items-center gap-1">
+                          <Mail className="h-3.5 w-3.5 text-slate-400" aria-hidden />
+                          {activeRequest.caregiver.email}
                         </span>
-                        {caregiverPendingDocs.map((sib) => (
-                          <button
-                            key={sib.id}
-                            type="button"
-                            onClick={() => handleSelectDoc(sib.id)}
-                            className={`rounded-full px-2 py-0.5 text-[11px] font-medium transition-colors cursor-pointer ${
-                              sib.id === activeDoc.id
-                                ? 'bg-teal-600 text-white'
-                                : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-100'
-                            }`}
-                          >
-                            {sib.documentType === 'ID_CARD'
-                              ? 'Cédula'
-                              : sib.documentType === 'CRIMINAL_RECORD'
-                                ? 'Antecedentes'
-                                : sib.documentType === 'HEALTH_CERTIFICATE'
-                                  ? 'Salud'
-                                  : 'Título'}
-                          </button>
-                        ))}
+                        {activeRequest.caregiver.phone ? (
+                          <span className="inline-flex items-center gap-1 font-mono tabular-nums">
+                            <Phone className="h-3.5 w-3.5 text-slate-400" aria-hidden />
+                            {activeRequest.caregiver.phone}
+                          </span>
+                        ) : null}
+                        <span className="inline-flex items-center gap-1">
+                          <MapPin className="h-3.5 w-3.5 text-slate-400" aria-hidden />
+                          {activeRequest.caregiver.city || 'Ciudad no especificada'}
+                        </span>
                       </div>
-                    ) : null}
+                    </div>
+                  </div>
+
+                  {activeRequest.verificationStatus === 'REJECTED' &&
+                  activeRequest.verificationMessage ? (
+                    <div className="rounded-[8px] border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-900">
+                      <span className="font-semibold">
+                        Último mensaje enviado al cuidador:{' '}
+                      </span>
+                      {activeRequest.verificationMessage}
+                    </div>
+                  ) : null}
+
+                  {/* Uploaded Documents List with Authenticated Download */}
+                  <div>
+                    <p className="mb-1.5 text-xs font-semibold text-slate-700">
+                      Documentos subidos ({activeRequest.documents.length})
+                    </p>
+                    {activeRequest.documents.length === 0 ? (
+                      <p className="rounded-[8px] border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-500">
+                        Este cuidador aún no tiene documentos cargados.
+                      </p>
+                    ) : (
+                      <ul className="max-h-36 divide-y divide-slate-200 overflow-y-auto rounded-[8px] border border-slate-200 bg-slate-50/70">
+                        {activeRequest.documents.map((doc) => {
+                          const isDocSelected = activeDoc?.id === doc.id;
+                          const docName = getDocumentDisplayName(doc);
+                          const typeLabel =
+                            DOCUMENT_TYPE_LABELS[doc.documentType] ??
+                            doc.documentType;
+
+                          return (
+                            <li
+                              key={doc.id}
+                              className={`flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs ${
+                                isDocSelected ? 'bg-teal-50/70' : ''
+                              }`}
+                            >
+                              <div className="min-w-0 flex-1">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span className="font-semibold text-slate-900">
+                                    {typeLabel}
+                                  </span>
+                                  <StatusBadge
+                                    status={doc.verificationStatus}
+                                    domain="verification"
+                                  />
+                                </div>
+                                <p className="mt-0.5 truncate font-mono text-[11px] text-slate-600">
+                                  {docName} · {formatDate(doc.createdAt, true)}
+                                </p>
+                              </div>
+
+                              <div className="flex shrink-0 items-center gap-1.5">
+                                <Button
+                                  type="button"
+                                  variant={isDocSelected ? 'primary' : 'secondary'}
+                                  size="sm"
+                                  onClick={() => setActiveDocId(doc.id)}
+                                  leftIcon={
+                                    <Eye className="h-3.5 w-3.5" aria-hidden />
+                                  }
+                                >
+                                  {isDocSelected ? 'Viendo' : 'Ver'}
+                                </Button>
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  size="sm"
+                                  loading={downloadingDocId === doc.id}
+                                  loadingText="Descargando..."
+                                  onClick={() => handleDownloadDocument(doc)}
+                                  leftIcon={
+                                    <Download
+                                      className="h-3.5 w-3.5"
+                                      aria-hidden
+                                    />
+                                  }
+                                >
+                                  Descargar
+                                </Button>
+                              </div>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    )}
                   </div>
                 </div>
 
-                {/* Viewer */}
+                {/* Preview Canvas */}
                 <div className="flex flex-1 flex-col overflow-hidden p-4">
-                  <DocumentPreviewPane doc={activeDoc} />
+                  {activeDoc ? (
+                    <DocumentPreviewPane
+                      doc={activeDoc}
+                      caregiverName={formatFullName(
+                        activeRequest.caregiver.firstName,
+                        activeRequest.caregiver.lastName,
+                      )}
+                    />
+                  ) : (
+                    <div className="flex flex-1 items-center justify-center rounded-[12px] border border-dashed border-slate-200 bg-slate-50 p-6">
+                      <EmptyState
+                        compact
+                        title="Sin documentos para previsualizar"
+                        description="El cuidador todavía no ha subido archivos."
+                      />
+                    </div>
+                  )}
                 </div>
 
-                {/* Fixed Decision Footer */}
+                {/* Decision Footer: Permitir / No permitir */}
                 <div className="border-t border-slate-200 bg-slate-50/80 px-5 py-4">
                   <div className="space-y-3">
                     <div>
                       <div className="flex items-center justify-between gap-2">
                         <label
-                          htmlFor="single-admin-notes"
+                          htmlFor="verification-admin-notes"
                           className="text-xs font-semibold text-slate-800"
                         >
-                          Notas del auditor{' '}
+                          Observaciones o motivo{' '}
                           <span className="font-normal text-slate-500">
-                            (opcional al aprobar · obligatorio al rechazar)
+                            (opcional · se incluirá si decides No permitir)
                           </span>
                         </label>
                         <span
@@ -703,30 +699,24 @@ export function AdminDocumentsView() {
 
                       <textarea
                         ref={notesInputRef}
-                        id="single-admin-notes"
+                        id="verification-admin-notes"
                         rows={2}
                         maxLength={520}
                         value={adminNotes}
                         onChange={(e) => {
                           setAdminNotes(e.target.value);
-                          if (notesError && e.target.value.trim().length > 0) {
-                            setNotesError(null);
-                          }
+                          if (actionError) setActionError(null);
                         }}
-                        onBlur={() => setNotesTouched(true)}
-                        aria-invalid={
-                          notesError ||
-                          (notesTouched && adminNotes.length > 500)
-                            ? 'true'
-                            : undefined
-                        }
-                        placeholder="Ej: Documento legible y vigente / Motivo específico si se rechaza..."
+                        placeholder="Ej: Documento vencido o imagen borrosa, por favor vuelve a subir una copia legible."
                         className="mt-1.5 w-full rounded-[8px] border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/20"
                       />
 
-                      {notesError ? (
-                        <p className="mt-1 text-xs font-medium text-rose-600">
-                          {notesError}
+                      {actionError ? (
+                        <p
+                          role="alert"
+                          className="mt-1 text-xs font-medium text-rose-600"
+                        >
+                          {actionError}
                         </p>
                       ) : null}
                     </div>
@@ -738,9 +728,9 @@ export function AdminDocumentsView() {
                           aria-hidden
                         />
                         <span>
-                          Rechazar revoca de inmediato{' '}
-                          <code className="font-mono">isDocumentVerified</code>{' '}
-                          si aplica.
+                          &ldquo;Permitir&rdquo; verifica al cuidador y oculta la
+                          carga de documentos. &ldquo;No permitir&rdquo; le
+                          solicita volver a subirlos.
                         </span>
                       </p>
 
@@ -748,26 +738,31 @@ export function AdminDocumentsView() {
                         <Button
                           type="button"
                           variant="danger-outline"
-                          disabled={isSubmittingSingle !== null}
-                          loading={isSubmittingSingle === 'REJECTED'}
-                          loadingText="Rechazando..."
-                          onClick={() => handleSingleDecision('REJECTED')}
+                          disabled={isSubmittingDecision !== null}
+                          loading={isSubmittingDecision === 'REJECTED'}
+                          loadingText="Denegando..."
+                          onClick={() => handleDecision('REJECTED')}
                           leftIcon={<XCircle className="h-4 w-4" aria-hidden />}
                         >
-                          Rechazar
+                          No permitir
                         </Button>
                         <Button
                           type="button"
                           variant="primary"
-                          disabled={isSubmittingSingle !== null}
-                          loading={isSubmittingSingle === 'APPROVED'}
-                          loadingText="Aprobando..."
-                          onClick={() => handleSingleDecision('APPROVED')}
+                          disabled={
+                            isSubmittingDecision !== null ||
+                            activeRequest.isDocumentVerified
+                          }
+                          loading={isSubmittingDecision === 'APPROVED'}
+                          loadingText="Permitiendo..."
+                          onClick={() => handleDecision('APPROVED')}
                           leftIcon={
                             <CheckCircle2 className="h-4 w-4" aria-hidden />
                           }
                         >
-                          Aprobar
+                          {activeRequest.isDocumentVerified
+                            ? 'Verificado'
+                            : 'Permitir'}
                         </Button>
                       </div>
                     </div>
@@ -778,22 +773,14 @@ export function AdminDocumentsView() {
               <div className="flex flex-1 items-center justify-center p-6">
                 <EmptyState
                   compact
-                  title="Selecciona un documento"
-                  description="Elige un elemento de la cola izquierda para previsualizar el archivo y emitir un dictamen."
+                  title="Selecciona un cuidador"
+                  description="Elige una solicitud de la columna izquierda para revisar y descargar sus documentos."
                 />
               </div>
             )}
           </section>
         </div>
       )}
-
-      <BulkVerifyModal
-        open={bulkModalDecision !== null}
-        decision={bulkModalDecision}
-        selectedDocs={selectedDocsList}
-        onClose={() => setBulkModalDecision(null)}
-        onSuccess={handleBulkSuccess}
-      />
     </div>
   );
 }

@@ -7,6 +7,7 @@ import type {
   DocumentType,
   HistoryStatusFilter,
   JobOfferStatus,
+  ProfileVerificationStatus,
   ShiftType,
   UserRole,
   VerificationStatus,
@@ -16,7 +17,13 @@ export const AUTH_COOKIE_NAME = "cc_token";
 export const AUTH_TOKEN_STORAGE_KEY = "cc_token";
 export const AUTH_USER_STORAGE_KEY = "cc_user";
 export const PENDING_2FA_STORAGE_KEY = "cc_pending_2fa";
+export const BANNED_NOTICE_STORAGE_KEY = "cc_banned_notice";
 export const ADMIN_USER_REGISTRY_KEY = "cc_admin_user_registry";
+
+export const BANNED_FALLBACK_MESSAGE =
+  "Tu cuenta está vetada. Por favor, comunícate con el administrador.";
+export const VERIFICATION_REJECTED_FALLBACK_MESSAGE =
+  "La verificación no pasó. Por favor revisa tus documentos y vuelve a subirlos.";
 
 export const PASSWORD_REGEX = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{8,}$/;
 
@@ -167,6 +174,16 @@ export const VERIFICATION_STATUS_LABELS: Record<VerificationStatus, string> = {
   PENDING: "En revisión",
   APPROVED: "Aprobado",
   REJECTED: "Rechazado",
+};
+
+export const PROFILE_VERIFICATION_STATUS_LABELS: Record<
+  ProfileVerificationStatus,
+  string
+> = {
+  UNVERIFIED: "Sin verificar",
+  PENDING: "En revisión",
+  APPROVED: "Verificado",
+  REJECTED: "No aprobado",
 };
 
 export const JOB_OFFER_STATUS_LABELS: Record<JobOfferStatus, string> = {

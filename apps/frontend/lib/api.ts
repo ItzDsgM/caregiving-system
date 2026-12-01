@@ -5,6 +5,8 @@ import {
 } from "./constants";
 import type {
   AdminSeedResponse,
+  AdminUserItem,
+  AdminVerificationRequest,
   ApiErrorEnvelope,
   Application,
   ApplyJobOfferPayload,
@@ -42,9 +44,11 @@ import type {
   MyJobOfferItem,
   PaginatedResponse,
   PendingDocumentItem,
+  ProfileVerificationStatus,
   PublicCaregiverDetail,
   PublicCaregiverSummary,
   PublicSeedResponse,
+  QueryAdminUsersParams,
   QueryHistoryParams,
   RegisterPayload,
   ResetPasswordPayload,
@@ -52,6 +56,7 @@ import type {
   RespondContactRequestResponse,
   Review,
   ReviewItem,
+  ReviewVerificationPayload,
   SearchCaregiversParams,
   SeedStatusResponse,
   TopZonesReportResponse,
@@ -124,10 +129,21 @@ export function extractErrorMessage(
 }
 
 type UnauthorizedHandler = (path: string) => void;
+type BannedHandler = (message: string, path: string) => void;
 let unauthorizedHandler: UnauthorizedHandler | null = null;
+let bannedHandler: BannedHandler | null = null;
 
 export function registerUnauthorizedHandler(handler: UnauthorizedHandler | null): void {
   unauthorizedHandler = handler;
+}
+
+export function registerBannedHandler(handler: BannedHandler | null): void {
+  bannedHandler = handler;
+}
+
+export function isBannedErrorMessage(message: string | undefined | null): boolean {
+  if (!message) return false;
+  return /vetad|suspendid|banead/i.test(message);
 }
 
 export function getBrowserAuthToken(): string | null {
@@ -236,6 +252,14 @@ export async function fetchFromApi<T = unknown>(
     const friendlyMessage = extractErrorMessage(rawMsg, response.status);
 
     if (
+      response.status === 403 &&
+      isBannedErrorMessage(friendlyMessage) &&
+      !skipUnauthorizedRedirect &&
+      authToken &&
+      bannedHandler
+    ) {
+      bannedHandler(friendlyMessage, cleanPath);
+    } else if (
       response.status === 401 &&
       !skipUnauthorizedRedirect &&
       authToken &&
@@ -540,7 +564,133 @@ export const reportsApi = {
     ),
 };
 
+function parseFilenameFromContentDisposition(
+  header: string | null,
+  fallback: string,
+): string {
+  if (!header) return fallback;
+  const utf8Match = /filename\*\s*=\s*(?:UTF-8''|utf-8'')([^;\r\n]+)/i.exec(header);
+  if (utf8Match?.[1]) {
+    try {
+      return decodeURIComponent(utf8Match[1].trim().replace(/^["']|["']$/g, ""));
+    } catch {
+      // fall through
+    }
+  }
+  const plainMatch = /filename\s*=\s*"([^"]+)"|filename\s*=\s*([^;\r\n]+)/i.exec(header);
+  const raw = plainMatch?.[1] ?? plainMatch?.[2];
+  if (raw?.trim()) {
+    return raw.trim().replace(/^["']|["']$/g, "");
+  }
+  return fallback;
+}
+
 export const adminApi = {
+  getUsers: (params: QueryAdminUsersParams = {}) =>
+    fetchFromApi<PaginatedResponse<AdminUserItem>>(
+      `/admin/users${buildQueryString({ ...params })}`,
+    ),
+
+  getVerifications: (status: ProfileVerificationStatus | "ALL" = "ALL") =>
+    fetchFromApi<AdminVerificationRequest[]>(
+      `/admin/verifications${buildQueryString({ status })}`,
+    ),
+
+  reviewVerification: (
+    caregiverProfileId: string,
+    payload: ReviewVerificationPayload,
+  ) =>
+    fetchFromApi<AdminVerificationRequest>(
+      `/admin/verifications/${caregiverProfileId}`,
+      {
+        method: "PATCH",
+        body: payload,
+      },
+    ),
+
+  fetchDocumentBlob: async (
+    documentId: string,
+    fallbackFilename?: string,
+  ): Promise<{ blob: Blob; filename: string; contentType: string }> => {
+    const cleanPath = `admin/documents/${documentId}/download`;
+    const url = `${API_BASE_URL.replace(/\/+$/, "")}/${cleanPath}`;
+    const authToken = getBrowserAuthToken();
+    const headers = new Headers();
+    if (authToken) {
+      headers.set("Authorization", `Bearer ${authToken}`);
+    }
+
+    let response: Response;
+    try {
+      response = await fetch(url, {
+        method: "GET",
+        headers,
+      });
+    } catch (networkErr) {
+      const message =
+        networkErr instanceof Error && networkErr.message
+          ? `No se pudo conectar con el servidor (${networkErr.message})`
+          : "No se pudo conectar con el servidor de CareConnect";
+      throw new ApiError(0, message, message, new Date().toISOString(), cleanPath);
+    }
+
+    if (!response.ok) {
+      const errorBody = (await response.json().catch(() => null)) as Partial<ApiErrorEnvelope> | null;
+      const rawMsg = errorBody?.message ?? `Error HTTP ${response.status}`;
+      const friendlyMessage = extractErrorMessage(rawMsg, response.status);
+
+      if (
+        response.status === 403 &&
+        isBannedErrorMessage(friendlyMessage) &&
+        authToken &&
+        bannedHandler
+      ) {
+        bannedHandler(friendlyMessage, cleanPath);
+      } else if (response.status === 401 && authToken && unauthorizedHandler) {
+        unauthorizedHandler(cleanPath);
+      }
+
+      throw new ApiError(
+        errorBody?.statusCode ?? response.status,
+        friendlyMessage,
+        rawMsg,
+        errorBody?.timestamp,
+        errorBody?.path ?? `/${cleanPath}`,
+      );
+    }
+
+    const blob = await response.blob();
+    const contentType =
+      response.headers.get("Content-Type") || blob.type || "application/octet-stream";
+    const filename = parseFilenameFromContentDisposition(
+      response.headers.get("Content-Disposition"),
+      fallbackFilename || `documento-${documentId}`,
+    );
+
+    return { blob, filename, contentType };
+  },
+
+  downloadDocument: async (
+    documentId: string,
+    fallbackFilename?: string,
+  ): Promise<string> => {
+    const { blob, filename } = await adminApi.fetchDocumentBlob(
+      documentId,
+      fallbackFilename,
+    );
+    if (typeof window !== "undefined") {
+      const objectUrl = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = objectUrl;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+    }
+    return filename;
+  },
+
   getPendingDocuments: () =>
     fetchFromApi<PendingDocumentItem[]>("/admin/documents/pending"),
 

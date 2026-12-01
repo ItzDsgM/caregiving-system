@@ -9,6 +9,7 @@ import {
   JoinColumn,
 } from 'typeorm';
 import { CareSpecialty } from '../../common/enums/care-specialty.enum';
+import { CaregiverVerificationStatus } from '../../common/enums/caregiver-verification-status.enum';
 import { User } from '../../users/entities/user.entity';
 import type { CaregiverDocument } from './caregiver-document.entity';
 
@@ -72,6 +73,16 @@ export class CaregiverProfile {
 
   @Column({ type: 'boolean', default: false })
   isDocumentVerified: boolean;
+
+  @Column({
+    type: 'enum',
+    enum: CaregiverVerificationStatus,
+    default: CaregiverVerificationStatus.UNVERIFIED,
+  })
+  verificationStatus: CaregiverVerificationStatus;
+
+  @Column({ type: 'text', nullable: true, default: null })
+  verificationMessage: string | null;
 
   @Column({ type: 'boolean', default: true })
   isPublic: boolean;

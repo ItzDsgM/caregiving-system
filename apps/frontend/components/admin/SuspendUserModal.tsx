@@ -46,7 +46,7 @@ function SuspendUserForm({
     setErrorMessage(null);
 
     if (missingReason) {
-      setErrorMessage('Debes ingresar el motivo obligatorio de suspensión.');
+      setErrorMessage('Debes ingresar el motivo obligatorio del veto o bloqueo.');
       return;
     }
     if (tooLong) {
@@ -77,14 +77,14 @@ function SuspendUserForm({
       <div className="flex items-start gap-3 rounded-[10px] border border-rose-200 bg-rose-50 p-3.5 text-xs leading-5 text-rose-900">
         <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" aria-hidden />
         <div>
-          <p className="font-semibold">Efectos en cascada al suspender</p>
+          <p className="font-semibold">Efectos inmediatos al vetar / bloquear</p>
           <p className="mt-0.5">
-            Si la cuenta es <strong>CAREGIVER</strong>, se ocultará su perfil del
+            Si la cuenta es <strong>Cuidador</strong>, se ocultará su perfil del
             catálogo público (<code className="font-mono">isPublic: false</code>).
-            Si es <strong>CLIENT</strong>, sus ofertas{' '}
+            Si es <strong>Familiar / Cliente</strong>, sus ofertas{' '}
             <code className="font-mono">OPEN</code> pasarán a{' '}
-            <code className="font-mono">CANCELLED</code>. Los accesos futuros
-            recibirán HTTP 403.
+            <code className="font-mono">CANCELLED</code>. Los intentos de inicio
+            de sesión y sesiones activas serán bloqueados inmediatamente.
           </p>
         </div>
       </div>
@@ -110,7 +110,7 @@ function SuspendUserForm({
             htmlFor="suspension-reason-input"
             className="block text-xs font-semibold text-slate-800"
           >
-            Motivo de suspensión (obligatorio)
+            Motivo del veto / bloqueo (obligatorio)
           </label>
           <span
             className={`font-mono text-[11px] tabular-nums ${
@@ -133,7 +133,7 @@ function SuspendUserForm({
         />
         {touched && missingReason ? (
           <p className="mt-1 text-xs font-medium text-rose-600">
-            Ingresa el motivo para poder suspender la cuenta.
+            Ingresa el motivo para poder vetar la cuenta.
           </p>
         ) : null}
       </div>
@@ -161,10 +161,10 @@ function SuspendUserForm({
           type="submit"
           variant="danger"
           loading={isSubmitting}
-          loadingText="Suspendiendo..."
+          loadingText="Vetando cuenta..."
           leftIcon={<Ban className="h-4 w-4" aria-hidden />}
         >
-          Confirmar suspensión
+          Confirmar veto
         </Button>
       </div>
     </form>
@@ -184,8 +184,8 @@ export function SuspendUserModal({
     <ModalDialog
       open={open && target !== null}
       onClose={onClose}
-      title="Suspender cuenta de usuario"
-      description="Desactiva temporalmente el acceso de la cuenta seleccionada."
+      title="Vetar / Bloquear cuenta de usuario"
+      description="Restringe el acceso de la cuenta seleccionada en toda la plataforma."
       size="md"
     >
       {open && target ? (

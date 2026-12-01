@@ -15,6 +15,7 @@ import { UpdateCaregiverProfileDto } from './dtos/update-caregiver-profile.dto';
 import { UploadDocumentDto } from './dtos/upload-document.dto';
 import { DocumentType } from '../common/enums/document-type.enum';
 import { VerificationStatus } from '../common/enums/verification-status.enum';
+import { CaregiverVerificationStatus } from '../common/enums/caregiver-verification-status.enum';
 import { CareSpecialty } from '../common/enums/care-specialty.enum';
 import { DayOfWeek } from '../common/enums/day-of-week.enum';
 import { ShiftType } from '../common/enums/shift-type.enum';
@@ -42,6 +43,8 @@ describe('CaregiversService', () => {
     ratingAverage: 4.8,
     totalReviews: 10,
     isDocumentVerified: false,
+    verificationStatus: CaregiverVerificationStatus.UNVERIFIED,
+    verificationMessage: null,
     isPublic: true,
     documents: [],
     createdAt: new Date(),
@@ -52,6 +55,7 @@ describe('CaregiversService', () => {
     profileRepository = {
       findOne: jest.fn(),
       save: jest.fn().mockImplementation(async (entity) => entity),
+      update: jest.fn().mockResolvedValue({ affected: 1 } as any),
       createQueryBuilder: jest.fn(),
     };
 
@@ -150,7 +154,7 @@ describe('CaregiversService', () => {
     };
 
   it('should create and persist a document with PENDING status', async () => {
-    (profileRepository.findOne as jest.Mock).mockResolvedValue(mockProfile);
+    (profileRepository.findOne as jest.Mock).mockResolvedValue({ ...mockProfile });
 
     const result = await caregiversService.uploadDocument(
       'user-uuid-1',
@@ -162,14 +166,20 @@ describe('CaregiversService', () => {
       caregiverProfileId: mockProfile.id,
       documentType: DocumentType.ID_CARD,
       fileUrl: '/uploads/documents/uuid-test.pdf',
+      originalName: 'test.pdf',
+      mimeType: 'application/pdf',
       verificationStatus: VerificationStatus.PENDING,
     });
     expect(documentRepository.save).toHaveBeenCalled();
+    expect(profileRepository.update).toHaveBeenCalledWith(mockProfile.id, {
+      verificationStatus: CaregiverVerificationStatus.PENDING,
+      verificationMessage: null,
+    });
     expect(result.verificationStatus).toBe(VerificationStatus.PENDING);
   });
 
   it('should throw BadRequestException if file is not provided', async () => {
-    (profileRepository.findOne as jest.Mock).mockResolvedValue(mockProfile);
+    (profileRepository.findOne as jest.Mock).mockResolvedValue({ ...mockProfile });
 
     await expect(
       caregiversService.uploadDocument(
@@ -181,7 +191,7 @@ describe('CaregiversService', () => {
   });
 
   it('should create and persist a document when uploadDto.file string fallback is provided', async () => {
-    (profileRepository.findOne as jest.Mock).mockResolvedValue(mockProfile);
+    (profileRepository.findOne as jest.Mock).mockResolvedValue({ ...mockProfile });
 
     const result = await caregiversService.uploadDocument(
       'user-uuid-1',
@@ -193,6 +203,8 @@ describe('CaregiversService', () => {
       caregiverProfileId: mockProfile.id,
       documentType: DocumentType.ID_CARD,
       fileUrl: '/uploads/documents/archivo1.png',
+      originalName: 'archivo1.png',
+      mimeType: 'image/png',
       verificationStatus: VerificationStatus.PENDING,
     });
     expect(documentRepository.save).toHaveBeenCalled();
@@ -200,7 +212,7 @@ describe('CaregiversService', () => {
   });
 
   it('should strip path traversal sequences using path.basename', async () => {
-    (profileRepository.findOne as jest.Mock).mockResolvedValue(mockProfile);
+    (profileRepository.findOne as jest.Mock).mockResolvedValue({ ...mockProfile });
 
     const result = await caregiversService.uploadDocument(
       'user-uuid-1',
@@ -212,13 +224,15 @@ describe('CaregiversService', () => {
       caregiverProfileId: mockProfile.id,
       documentType: DocumentType.ID_CARD,
       fileUrl: '/uploads/documents/passwords.txt',
+      originalName: 'passwords.txt',
+      mimeType: 'application/octet-stream',
       verificationStatus: VerificationStatus.PENDING,
     });
     expect(result.verificationStatus).toBe(VerificationStatus.PENDING);
   });
 
   it('should throw BadRequestException if filename resolves to empty or dot path', async () => {
-    (profileRepository.findOne as jest.Mock).mockResolvedValue(mockProfile);
+    (profileRepository.findOne as jest.Mock).mockResolvedValue({ ...mockProfile });
 
     await expect(
       caregiversService.uploadDocument(
@@ -227,6 +241,37 @@ describe('CaregiversService', () => {
         { documentType: DocumentType.ID_CARD, file: '.. ' },
       ),
     ).rejects.toThrow(BadRequestException);
+  });
+
+  it('should reject document upload with ForbiddenException when caregiver is already verified', async () => {
+    const verifiedProfile = {
+      ...mockProfile,
+      isDocumentVerified: true,
+      verificationStatus: CaregiverVerificationStatus.APPROVED,
+    };
+    (profileRepository.findOne as jest.Mock).mockResolvedValue(verifiedProfile);
+
+    await expect(
+      caregiversService.uploadDocument('user-uuid-1', mockFile, uploadDto),
+    ).rejects.toThrow(ForbiddenException);
+    expect(documentRepository.save).not.toHaveBeenCalled();
+  });
+
+  it('should transition a REJECTED profile back to PENDING and clear verificationMessage on re-upload', async () => {
+    const rejectedProfile = {
+      ...mockProfile,
+      isDocumentVerified: false,
+      verificationStatus: CaregiverVerificationStatus.REJECTED,
+      verificationMessage: 'La verificación no pasó. Por favor revisa tus documentos y vuelve a subirlos.',
+    };
+    (profileRepository.findOne as jest.Mock).mockResolvedValue(rejectedProfile);
+
+    await caregiversService.uploadDocument('user-uuid-1', mockFile, uploadDto);
+
+    expect(profileRepository.update).toHaveBeenCalledWith(mockProfile.id, {
+      verificationStatus: CaregiverVerificationStatus.PENDING,
+      verificationMessage: null,
+    });
   });
   });
 

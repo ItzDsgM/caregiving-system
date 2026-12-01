@@ -2,6 +2,8 @@ import { Injectable, OnApplicationBootstrap, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, DataSource } from 'typeorm';
 import * as bcrypt from 'bcrypt';
+import * as fs from 'fs';
+import * as path from 'path';
 import { User } from '../users/entities/user.entity';
 import { CaregiverProfile } from '../caregiver-profiles/entities/caregiver-profile.entity';
 import { CaregiverDocument } from '../caregiver-profiles/entities/caregiver-document.entity';
@@ -19,7 +21,9 @@ import { JobOfferStatus } from '../common/enums/job-offer-status.enum';
 import { ApplicationStatus } from '../common/enums/application-status.enum';
 import { ContactRequestStatus } from '../common/enums/contact-request-status.enum';
 import { VerificationStatus } from '../common/enums/verification-status.enum';
+import { CaregiverVerificationStatus } from '../common/enums/caregiver-verification-status.enum';
 import { DocumentType } from '../common/enums/document-type.enum';
+import { DOCUMENT_UPLOAD_DIR } from '../caregivers/document-upload.config';
 
 export const INITIAL_SEED_KEY = 'initial-dataset-v1';
 
@@ -174,17 +178,24 @@ export class AdminSeedService implements OnApplicationBootstrap {
           specialties: [CareSpecialty.ELDERLY_CARE, CareSpecialty.CHILD_CARE],
           bio: 'Enfermera profesional con 8 años de experiencia especializada en cuidado de adulto mayor y pediatría.',
           isDocumentVerified: true,
+          verificationStatus: CaregiverVerificationStatus.APPROVED,
+          verificationMessage: null,
           isPublic: true,
           ratingAverage: 5.0,
           totalReviews: 1,
         });
         mariaProfile = await profileRepo.save(mariaProfile);
 
+        this.ensureSeedDocumentFile('maria_id.pdf', 'Documento de Identidad - Maria Gomez');
+        this.ensureSeedDocumentFile('maria_background.pdf', 'Antecedentes Judiciales - Maria Gomez');
+
         await docRepo.save([
           docRepo.create({
             caregiverProfileId: mariaProfile.id,
             documentType: DocumentType.ID_CARD,
             fileUrl: '/uploads/documents/maria_id.pdf',
+            originalName: 'maria_id.pdf',
+            mimeType: 'application/pdf',
             verificationStatus: VerificationStatus.APPROVED,
             adminNotes: 'Document verified against national identity database.',
           }),
@@ -192,6 +203,8 @@ export class AdminSeedService implements OnApplicationBootstrap {
             caregiverProfileId: mariaProfile.id,
             documentType: DocumentType.CRIMINAL_RECORD,
             fileUrl: '/uploads/documents/maria_background.pdf',
+            originalName: 'maria_background.pdf',
+            mimeType: 'application/pdf',
             verificationStatus: VerificationStatus.APPROVED,
             adminNotes: 'Clean criminal record certified.',
           }),
@@ -225,17 +238,23 @@ export class AdminSeedService implements OnApplicationBootstrap {
           specialties: [CareSpecialty.PHYSICAL_DISABILITY],
           bio: 'Fisioterapeuta enfocado en rehabilitación física y recuperación de movilidad.',
           isDocumentVerified: false,
+          verificationStatus: CaregiverVerificationStatus.PENDING,
+          verificationMessage: null,
           isPublic: true,
           ratingAverage: 0,
           totalReviews: 0,
         });
         carlosProfile = await profileRepo.save(carlosProfile);
 
+        this.ensureSeedDocumentFile('carlos_id.pdf', 'Documento de Identidad - Carlos Ruiz');
+
         await docRepo.save(
           docRepo.create({
             caregiverProfileId: carlosProfile.id,
             documentType: DocumentType.ID_CARD,
             fileUrl: '/uploads/documents/carlos_id.pdf',
+            originalName: 'carlos_id.pdf',
+            mimeType: 'application/pdf',
             verificationStatus: VerificationStatus.PENDING,
           }),
         );
@@ -626,5 +645,29 @@ export class AdminSeedService implements OnApplicationBootstrap {
       return value;
     }
     return new Date().toISOString();
+  }
+
+  private ensureSeedDocumentFile(filename: string, label: string): void {
+    if (process.env.JEST_WORKER_ID !== undefined) {
+      return;
+    }
+    try {
+      const uploadsRoot = path.resolve(DOCUMENT_UPLOAD_DIR);
+      if (!fs.existsSync(uploadsRoot)) {
+        fs.mkdirSync(uploadsRoot, { recursive: true });
+      }
+      const targetPath = path.resolve(uploadsRoot, path.basename(filename));
+      if (
+        targetPath.startsWith(uploadsRoot + path.sep) &&
+        !fs.existsSync(targetPath)
+      ) {
+        const minimalPdf = `%PDF-1.4\n1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj\n3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 300 144] >> endobj\n% ${label}\n%%EOF\n`;
+        fs.writeFileSync(targetPath, minimalPdf, 'utf8');
+      }
+    } catch (error) {
+      this.logger.warn(
+        `Could not ensure seed document file ${filename}: ${(error as Error).message}`,
+      );
+    }
   }
 }

@@ -30,6 +30,12 @@ export type DocumentType =
 
 export type VerificationStatus = "PENDING" | "APPROVED" | "REJECTED";
 
+export type ProfileVerificationStatus =
+  | "UNVERIFIED"
+  | "PENDING"
+  | "APPROVED"
+  | "REJECTED";
+
 export type JobOfferStatus = "OPEN" | "CLOSED" | "CANCELLED";
 
 export type ApplicationStatus = "PENDING" | "ACCEPTED" | "REJECTED";
@@ -98,6 +104,8 @@ export interface CaregiverDocument {
   caregiverProfileId: string;
   documentType: DocumentType;
   fileUrl: string;
+  originalName?: string | null;
+  mimeType?: string | null;
   verificationStatus: VerificationStatus;
   adminNotes: string | null;
   createdAt: string;
@@ -129,6 +137,8 @@ export interface CaregiverProfile {
   ratingAverage: DecimalValue;
   totalReviews: number;
   isDocumentVerified: boolean;
+  verificationStatus?: ProfileVerificationStatus;
+  verificationMessage?: string | null;
   isPublic: boolean;
   documents?: CaregiverDocument[];
   createdAt: string;
@@ -646,6 +656,72 @@ export interface PendingDocumentItem {
 export interface VerifyDocumentPayload {
   status: "APPROVED" | "REJECTED";
   adminNotes?: string;
+}
+
+export interface AdminVerificationDocument {
+  id: string;
+  documentType: DocumentType;
+  fileUrl: string;
+  originalName: string | null;
+  mimeType: string | null;
+  verificationStatus: VerificationStatus;
+  adminNotes: string | null;
+  createdAt: string;
+  updatedAt?: string;
+}
+
+export interface AdminVerificationRequest {
+  caregiverProfileId: string;
+  userId: string;
+  isDocumentVerified: boolean;
+  verificationStatus: ProfileVerificationStatus;
+  verificationMessage: string | null;
+  caregiver: {
+    id: string;
+    firstName: string;
+    lastName: string;
+    email: string;
+    phone: string | null;
+    city: string | null;
+    isActive: boolean;
+  };
+  documents: AdminVerificationDocument[];
+}
+
+export interface ReviewVerificationPayload {
+  status: "APPROVED" | "REJECTED";
+  adminNotes?: string;
+}
+
+export interface AdminUserCaregiverSummary {
+  id: string;
+  city: string | null;
+  isDocumentVerified: boolean;
+  verificationStatus: ProfileVerificationStatus;
+  isPublic: boolean;
+}
+
+export interface AdminUserItem {
+  id: string;
+  email: string;
+  firstName: string;
+  lastName: string;
+  phone: string;
+  role: UserRole;
+  isActive: boolean;
+  suspensionReason: string | null;
+  isTwoFactorEnabled: boolean;
+  createdAt: string;
+  updatedAt: string;
+  caregiverProfile: AdminUserCaregiverSummary | null;
+}
+
+export interface QueryAdminUsersParams {
+  role?: UserRole;
+  isActive?: boolean;
+  search?: string;
+  page?: number;
+  limit?: number;
 }
 
 export interface BulkVerifyDocumentItem {

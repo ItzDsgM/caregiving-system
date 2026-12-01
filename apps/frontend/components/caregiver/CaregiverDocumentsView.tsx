@@ -35,6 +35,7 @@ import {
   DOCUMENT_TYPE_LABELS,
   DOCUMENT_TYPE_OPTIONS,
   REQUIRED_VERIFICATION_DOC_TYPES,
+  VERIFICATION_REJECTED_FALLBACK_MESSAGE,
 } from '@/lib/constants';
 import { formatDate } from '@/lib/format';
 import type {
@@ -307,6 +308,28 @@ export function CaregiverDocumentsView() {
     );
   }
 
+  const isVerified = Boolean(
+    profile?.isDocumentVerified || profile?.verificationStatus === 'APPROVED',
+  );
+  const isRejected =
+    !isVerified &&
+    Boolean(
+      profile?.verificationStatus === 'REJECTED' ||
+        (profile?.verificationStatus !== 'PENDING' &&
+          verification.rejectedRequiredCount > 0),
+    );
+  const isInReview =
+    !isVerified &&
+    !isRejected &&
+    Boolean(
+      profile?.verificationStatus === 'PENDING' ||
+        (profile?.documents ?? []).some(
+          (doc) => doc.verificationStatus === 'PENDING',
+        ),
+    );
+  const rejectionMessage =
+    profile?.verificationMessage?.trim() || VERIFICATION_REJECTED_FALLBACK_MESSAGE;
+
   return (
     <div className="mx-auto max-w-5xl space-y-6">
       {/* Header */}
@@ -316,20 +339,69 @@ export function CaregiverDocumentsView() {
             Documentos y Verificación
           </h1>
           <p className="mt-1 text-sm text-slate-600">
-            Sube tu cédula y antecedentes judiciales para activar la insignia de
-            confianza verificada en tu perfil público.
+            Subir documentos es opcional. Si deseas obtener la insignia de
+            confianza verificada en tu perfil público, carga tu cédula y
+            antecedentes judiciales.
           </p>
         </div>
-        <BadgeVerified
-          verified={profile.isDocumentVerified}
-          size="md"
-          label={
-            profile.isDocumentVerified
-              ? 'Insignia Activa'
-              : 'Verificación Pendiente'
-          }
-        />
+        {isVerified ? (
+          <BadgeVerified
+            verified={true}
+            size="md"
+            label="Cuenta Verificada"
+          />
+        ) : isRejected ? (
+          <BadgeVerified
+            status="REJECTED"
+            size="md"
+            label="Verificación no aprobada"
+          />
+        ) : (
+          <BadgeVerified
+            status="PENDING"
+            size="md"
+            label={isInReview ? 'En revisión' : 'Sin verificar'}
+          />
+        )}
       </div>
+
+      {/* Prominent Verification Outcome Banner */}
+      {isVerified ? (
+        <div
+          role="status"
+          className="flex items-start gap-3.5 rounded-[12px] border border-emerald-200 bg-emerald-50/90 p-4 text-emerald-950"
+        >
+          <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
+            <ShieldCheck className="h-5 w-5" aria-hidden />
+          </span>
+          <div className="min-w-0">
+            <h2 className="text-sm font-bold text-emerald-950 sm:text-base">
+              Tu cuenta está verificada
+            </h2>
+            <p className="mt-0.5 text-sm leading-5 text-emerald-900/90">
+              El administrador aprobó tus documentos. Tu insignia de cuidador
+              verificado ya está activa y no necesitas subir archivos adicionales.
+            </p>
+          </div>
+        </div>
+      ) : isRejected ? (
+        <div
+          role="alert"
+          className="flex items-start gap-3.5 rounded-[12px] border border-rose-300 bg-rose-50 p-4 text-rose-950"
+        >
+          <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-rose-100 text-rose-600">
+            <AlertTriangle className="h-5 w-5" aria-hidden />
+          </span>
+          <div className="min-w-0">
+            <h2 className="text-sm font-bold text-rose-950 sm:text-base">
+              La verificación no pasó
+            </h2>
+            <p className="mt-1 text-sm leading-5 text-rose-900">
+              {rejectionMessage}
+            </p>
+          </div>
+        </div>
+      ) : null}
 
       {/* Grid 5/7 (max-w-5xl) */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
@@ -434,172 +506,174 @@ export function CaregiverDocumentsView() {
             </div>
           </section>
 
-          {/* Upload Form Card */}
-          <section
-            aria-labelledby="docs-upload-heading"
-            className="rounded-[12px] border border-slate-200 bg-white p-5"
-          >
-            <h2
-              id="docs-upload-heading"
-              className="text-base font-semibold text-slate-900"
+          {/* Upload Form Card — hidden completely once caregiver is verified */}
+          {!isVerified ? (
+            <section
+              aria-labelledby="docs-upload-heading"
+              className="rounded-[12px] border border-slate-200 bg-white p-5"
             >
-              Subir Nuevo Documento
-            </h2>
-            <p className="mt-1 text-xs text-slate-500">
-              Formatos aceptados: PDF, PNG o JPG hasta 5 MB.
-            </p>
+              <h2
+                id="docs-upload-heading"
+                className="text-base font-semibold text-slate-900"
+              >
+                {isRejected ? 'Volver a subir documento' : 'Subir Nuevo Documento'}
+              </h2>
+              <p className="mt-1 text-xs text-slate-500">
+                Formatos aceptados: PDF, PNG o JPG hasta 5 MB.
+              </p>
 
-            <form onSubmit={handleUploadSubmit} className="mt-4 space-y-4">
-              <div>
-                <label
-                  htmlFor="documentTypeSelect"
-                  className="block text-sm font-medium text-slate-800"
-                >
-                  Tipo de documento
-                </label>
-                <select
-                  id="documentTypeSelect"
-                  value={documentType}
-                  onChange={(e) =>
-                    setDocumentType(e.target.value as DocumentType)
-                  }
-                  disabled={isUploading}
-                  className="mt-1.5 w-full rounded-[8px] border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/20"
-                >
-                  {DOCUMENT_TYPE_OPTIONS.map((opt) => (
-                    <option key={opt.value} value={opt.value}>
-                      {opt.label}{' '}
-                      {opt.requiredForBadge ? '(Obligatorio)' : '(Opcional)'}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <span className="block text-sm font-medium text-slate-800">
-                  Archivo
-                </span>
-                <input
-                  ref={fileInputRef}
-                  id="documentFileInput"
-                  type="file"
-                  accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"
-                  onChange={(e) =>
-                    handleFilePicked(e.target.files?.[0] ?? null)
-                  }
-                  className="sr-only"
-                />
-
-                <div
-                  onDragOver={(e) => {
-                    e.preventDefault();
-                    if (!isUploading) setIsDragging(true);
-                  }}
-                  onDragLeave={(e) => {
-                    e.preventDefault();
-                    setIsDragging(false);
-                  }}
-                  onDrop={handleDrop}
-                  className={`mt-1.5 flex flex-col items-center justify-center rounded-[12px] border-2 border-dashed px-4 py-6 text-center transition-[background-color,border-color,transform] duration-150 ${
-                    isDragging
-                      ? 'motion-safe:scale-[1.01] border-teal-600 bg-teal-50/70'
-                      : fileError
-                        ? 'scale-100 border-rose-300 bg-rose-50/40'
-                        : 'scale-100 border-slate-300 bg-slate-50/60 hover:border-teal-400 hover:bg-teal-50/30'
-                  }`}
-                >
-                  <span className="inline-flex h-11 w-11 items-center justify-center rounded-full bg-teal-50 text-teal-700">
-                    <UploadCloud className="h-5 w-5" aria-hidden />
-                  </span>
-                  <p className="mt-3 text-sm font-medium text-slate-800">
-                    Arrastra y suelta tu documento aquí
-                  </p>
-                  <p className="mt-0.5 text-xs text-slate-500">
-                    PDF, PNG o JPG · Máximo 5 MB
-                  </p>
-                  <div className="mt-3">
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      disabled={isUploading}
-                      onClick={() => fileInputRef.current?.click()}
-                    >
-                      Elegir archivo del equipo
-                    </Button>
-                  </div>
+              <form onSubmit={handleUploadSubmit} className="mt-4 space-y-4">
+                <div>
+                  <label
+                    htmlFor="documentTypeSelect"
+                    className="block text-sm font-medium text-slate-800"
+                  >
+                    Tipo de documento
+                  </label>
+                  <select
+                    id="documentTypeSelect"
+                    value={documentType}
+                    onChange={(e) =>
+                      setDocumentType(e.target.value as DocumentType)
+                    }
+                    disabled={isUploading}
+                    className="mt-1.5 w-full rounded-[8px] border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/20"
+                  >
+                    {DOCUMENT_TYPE_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}{' '}
+                        {opt.requiredForBadge ? '(Obligatorio)' : '(Opcional)'}
+                      </option>
+                    ))}
+                  </select>
                 </div>
-              </div>
 
-              {selectedFile ? (
-                <div className="flex items-center justify-between gap-2 rounded-[8px] border border-teal-200 bg-teal-50/60 px-3 py-2.5">
-                  <div className="flex min-w-0 items-center gap-2.5">
-                    <FileText
-                      className="h-4 w-4 shrink-0 text-teal-700"
-                      aria-hidden
-                    />
-                    <div className="min-w-0">
-                      <p className="truncate text-xs font-semibold text-slate-900">
-                        {selectedFile.name}
-                      </p>
-                      <p className="font-mono text-[11px] text-slate-600 tabular-nums">
-                        {formatFileSizeMb(selectedFile.size)}
-                      </p>
+                <div>
+                  <span className="block text-sm font-medium text-slate-800">
+                    Archivo
+                  </span>
+                  <input
+                    ref={fileInputRef}
+                    id="documentFileInput"
+                    type="file"
+                    accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"
+                    onChange={(e) =>
+                      handleFilePicked(e.target.files?.[0] ?? null)
+                    }
+                    className="sr-only"
+                  />
+
+                  <div
+                    onDragOver={(e) => {
+                      e.preventDefault();
+                      if (!isUploading) setIsDragging(true);
+                    }}
+                    onDragLeave={(e) => {
+                      e.preventDefault();
+                      setIsDragging(false);
+                    }}
+                    onDrop={handleDrop}
+                    className={`mt-1.5 flex flex-col items-center justify-center rounded-[12px] border-2 border-dashed px-4 py-6 text-center transition-[background-color,border-color,transform] duration-150 ${
+                      isDragging
+                        ? 'motion-safe:scale-[1.01] border-teal-600 bg-teal-50/70'
+                        : fileError
+                          ? 'scale-100 border-rose-300 bg-rose-50/40'
+                          : 'scale-100 border-slate-300 bg-slate-50/60 hover:border-teal-400 hover:bg-teal-50/30'
+                    }`}
+                  >
+                    <span className="inline-flex h-11 w-11 items-center justify-center rounded-full bg-teal-50 text-teal-700">
+                      <UploadCloud className="h-5 w-5" aria-hidden />
+                    </span>
+                    <p className="mt-3 text-sm font-medium text-slate-800">
+                      Arrastra y suelta tu documento aquí
+                    </p>
+                    <p className="mt-0.5 text-xs text-slate-500">
+                      PDF, PNG o JPG · Máximo 5 MB
+                    </p>
+                    <div className="mt-3">
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        disabled={isUploading}
+                        onClick={() => fileInputRef.current?.click()}
+                      >
+                        Elegir archivo del equipo
+                      </Button>
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    disabled={isUploading}
-                    onClick={() => {
-                      setSelectedFile(null);
-                      if (fileInputRef.current) fileInputRef.current.value = '';
-                    }}
-                    aria-label="Quitar archivo seleccionado"
-                    className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] text-slate-500 hover:bg-teal-100 hover:text-slate-900 cursor-pointer"
-                  >
-                    <X className="h-4 w-4" aria-hidden />
-                  </button>
                 </div>
-              ) : null}
 
-              {fileError ? (
-                <div
-                  role="alert"
-                  className="flex items-start gap-2 rounded-[8px] border border-rose-200 bg-rose-50 p-3 text-xs font-medium text-rose-800"
-                >
-                  <AlertCircle
-                    className="mt-0.5 h-4 w-4 shrink-0 text-rose-600"
-                    aria-hidden
-                  />
-                  <span>{fileError}</span>
-                </div>
-              ) : null}
-
-              {isUploading ? (
-                <div className="space-y-1.5 rounded-[8px] border border-teal-200 bg-teal-50/50 p-3">
-                  <div className="flex items-center justify-between text-xs font-medium text-teal-900">
-                    <span>Subiendo archivo de forma segura...</span>
-                    <span className="font-mono tabular-nums">En curso</span>
+                {selectedFile ? (
+                  <div className="flex items-center justify-between gap-2 rounded-[8px] border border-teal-200 bg-teal-50/60 px-3 py-2.5">
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <FileText
+                        className="h-4 w-4 shrink-0 text-teal-700"
+                        aria-hidden
+                      />
+                      <div className="min-w-0">
+                        <p className="truncate text-xs font-semibold text-slate-900">
+                          {selectedFile.name}
+                        </p>
+                        <p className="font-mono text-[11px] text-slate-600 tabular-nums">
+                          {formatFileSizeMb(selectedFile.size)}
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={isUploading}
+                      onClick={() => {
+                        setSelectedFile(null);
+                        if (fileInputRef.current) fileInputRef.current.value = '';
+                      }}
+                      aria-label="Quitar archivo seleccionado"
+                      className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] text-slate-500 hover:bg-teal-100 hover:text-slate-900 cursor-pointer"
+                    >
+                      <X className="h-4 w-4" aria-hidden />
+                    </button>
                   </div>
-                  <progress
-                    aria-label="Subiendo documento"
-                    className="h-2 w-full overflow-hidden rounded-full"
-                  />
-                </div>
-              ) : null}
+                ) : null}
 
-              <Button
-                type="submit"
-                variant="primary"
-                fullWidth
-                loading={isUploading}
-                loadingText="Subiendo documento..."
-                disabled={!selectedFile}
-                leftIcon={<UploadCloud className="h-4 w-4" aria-hidden />}
-              >
-                Subir Documento
-              </Button>
-            </form>
-          </section>
+                {fileError ? (
+                  <div
+                    role="alert"
+                    className="flex items-start gap-2 rounded-[8px] border border-rose-200 bg-rose-50 p-3 text-xs font-medium text-rose-800"
+                  >
+                    <AlertCircle
+                      className="mt-0.5 h-4 w-4 shrink-0 text-rose-600"
+                      aria-hidden
+                    />
+                    <span>{fileError}</span>
+                  </div>
+                ) : null}
+
+                {isUploading ? (
+                  <div className="space-y-1.5 rounded-[8px] border border-teal-200 bg-teal-50/50 p-3">
+                    <div className="flex items-center justify-between text-xs font-medium text-teal-900">
+                      <span>Subiendo archivo de forma segura...</span>
+                      <span className="font-mono tabular-nums">En curso</span>
+                    </div>
+                    <progress
+                      aria-label="Subiendo documento"
+                      className="h-2 w-full overflow-hidden rounded-full"
+                    />
+                  </div>
+                ) : null}
+
+                <Button
+                  type="submit"
+                  variant="primary"
+                  fullWidth
+                  loading={isUploading}
+                  loadingText="Subiendo documento..."
+                  disabled={!selectedFile}
+                  leftIcon={<UploadCloud className="h-4 w-4" aria-hidden />}
+                >
+                  Subir Documento
+                </Button>
+              </form>
+            </section>
+          ) : null}
         </div>
 
         {/* Right (7 cols): Document Status Cards */}
@@ -618,8 +692,9 @@ export function CaregiverDocumentsView() {
                   Documentos Cargados
                 </h2>
                 <p className="text-xs text-slate-500">
-                  Solo puedes eliminar documentos en estado En revisión o
-                  Rechazado.
+                  {isVerified
+                    ? 'Tus documentos están verificados y bloqueados contra modificaciones.'
+                    : 'Solo puedes eliminar documentos en estado En revisión o Rechazado.'}
                 </p>
               </div>
             </div>
@@ -640,9 +715,11 @@ export function CaregiverDocumentsView() {
                   doc.documentType,
                 );
                 const canDelete =
-                  doc.verificationStatus === 'PENDING' ||
-                  doc.verificationStatus === 'REJECTED';
-                const filename = extractDocumentLabel(doc.fileUrl);
+                  !isVerified &&
+                  (doc.verificationStatus === 'PENDING' ||
+                    doc.verificationStatus === 'REJECTED');
+                const filename =
+                  doc.originalName?.trim() || extractDocumentLabel(doc.fileUrl);
 
                 return (
                   <ViewTransition
@@ -692,33 +769,35 @@ export function CaregiverDocumentsView() {
                           size="md"
                         />
 
-                        {canDelete ? (
-                          <Button
-                            variant="danger-outline"
-                            size="sm"
-                            onClick={() => {
-                              setDeleteError(null);
-                              setDeleteTarget(doc);
-                            }}
-                            leftIcon={
-                              <Trash2 className="h-3.5 w-3.5" aria-hidden />
-                            }
-                          >
-                            Eliminar
-                          </Button>
-                        ) : (
-                          <Button
-                            variant="secondary"
-                            size="sm"
-                            disabled
-                            title="Los documentos aprobados no pueden eliminarse"
-                            leftIcon={
-                              <Lock className="h-3.5 w-3.5" aria-hidden />
-                            }
-                          >
-                            Eliminar
-                          </Button>
-                        )}
+                        {!isVerified ? (
+                          canDelete ? (
+                            <Button
+                              variant="danger-outline"
+                              size="sm"
+                              onClick={() => {
+                                setDeleteError(null);
+                                setDeleteTarget(doc);
+                              }}
+                              leftIcon={
+                                <Trash2 className="h-3.5 w-3.5" aria-hidden />
+                              }
+                            >
+                              Eliminar
+                            </Button>
+                          ) : (
+                            <Button
+                              variant="secondary"
+                              size="sm"
+                              disabled
+                              title="Los documentos aprobados no pueden eliminarse"
+                              leftIcon={
+                                <Lock className="h-3.5 w-3.5" aria-hidden />
+                              }
+                            >
+                              Eliminar
+                            </Button>
+                          )
+                        ) : null}
                       </div>
                     </div>
 

@@ -19,6 +19,7 @@ import {
   isTwoFactorChallengeResponse,
   useAuth,
 } from '@/lib/auth';
+import { BANNED_FALLBACK_MESSAGE } from '@/lib/constants';
 import { formatFullName } from '@/lib/format';
 import { PasswordField } from './PasswordField';
 import { EMAIL_FORMAT_REGEX, sanitizeInternalRedirect } from './authHelpers';
@@ -28,12 +29,20 @@ type LoginField = 'email' | 'password';
 export function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { user, isAuthenticated, isLoading, login } = useAuth();
+  const {
+    user,
+    isAuthenticated,
+    isLoading,
+    bannedNotice,
+    clearBannedNotice,
+    login,
+  } = useAuth();
 
   const emailId = useId();
 
   const safeRedirect = sanitizeInternalRedirect(searchParams.get('redirect'));
   const registeredRole = searchParams.get('registered');
+  const isBannedRedirect = searchParams.get('banned') === '1';
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -45,9 +54,12 @@ export function LoginForm() {
   const [authError, setAuthError] = useState<string | null>(null);
 
   const [suspendedModalOpen, setSuspendedModalOpen] = useState(false);
-  const [suspendedMessage, setSuspendedMessage] = useState(
-    'Usuario suspendido o inactivo',
-  );
+  const [suspendedMessage, setSuspendedMessage] = useState<string | null>(null);
+
+  const activeBannedMessage =
+    suspendedMessage ??
+    bannedNotice ??
+    (isBannedRedirect ? BANNED_FALLBACK_MESSAGE : null);
 
   useEffect(() => {
     return () => {
@@ -77,6 +89,8 @@ export function LoginForm() {
 
     setHasSubmitted(true);
     setAuthError(null);
+    setSuspendedMessage(null);
+    clearBannedNotice();
 
     const trimmedEmail = email.trim().toLowerCase();
     if (
@@ -108,9 +122,7 @@ export function LoginForm() {
       router.refresh();
     } catch (err) {
       if (err instanceof ApiError && err.statusCode === 403) {
-        setSuspendedMessage(
-          err.message || 'Usuario suspendido o inactivo',
-        );
+        setSuspendedMessage(err.message || BANNED_FALLBACK_MESSAGE);
         setSuspendedModalOpen(true);
       } else if (err instanceof ApiError && err.statusCode === 401) {
         setAuthError(
@@ -166,6 +178,24 @@ export function LoginForm() {
             <strong>Cuenta familiar creada.</strong> Inicia sesión para publicar
             ofertas o contactar cuidadores.
           </span>
+        </div>
+      ) : null}
+
+      {activeBannedMessage ? (
+        <div
+          role="alert"
+          className="flex items-start gap-3 rounded-[10px] border border-rose-300 bg-rose-50 px-4 py-3 text-sm text-rose-900"
+        >
+          <ShieldAlert
+            className="mt-0.5 h-5 w-5 shrink-0 text-rose-600"
+            aria-hidden
+          />
+          <div className="min-w-0">
+            <p className="font-semibold text-rose-950">Cuenta vetada</p>
+            <p className="mt-0.5 text-xs leading-5 text-rose-800">
+              {activeBannedMessage}
+            </p>
+          </div>
         </div>
       ) : null}
 
@@ -289,8 +319,8 @@ export function LoginForm() {
       <ModalDialog
         open={suspendedModalOpen}
         onClose={() => setSuspendedModalOpen(false)}
-        title="Cuenta suspendida o inactiva"
-        description="El acceso a esta cuenta se encuentra restringido temporalmente."
+        title="Cuenta vetada"
+        description="El acceso a esta cuenta se encuentra restringido por el administrador."
         size="sm"
         footer={
           <>
@@ -301,11 +331,11 @@ export function LoginForm() {
               Entendido
             </Button>
             <a
-              href="mailto:soporte@careconnect.co?subject=Revisi%C3%B3n%20de%20cuenta%20suspendida"
+              href="mailto:soporte@careconnect.co?subject=Revisi%C3%B3n%20de%20cuenta%20vetada"
               className={buttonVariants({ variant: 'primary' })}
             >
               <Mail className="h-4 w-4" aria-hidden />
-              Contactar a soporte
+              Contactar al administrador
             </a>
           </>
         }
@@ -320,18 +350,19 @@ export function LoginForm() {
                 Estado de la cuenta
               </p>
               <p className="mt-0.5 text-sm font-medium text-rose-900">
-                {suspendedMessage}
+                {activeBannedMessage ?? BANNED_FALLBACK_MESSAGE}
               </p>
             </div>
           </div>
 
           <p className="text-sm leading-6 text-slate-600">
-            Mientras la cuenta permanezca inactiva, las sesiones y perfiles
-            públicos quedan deshabilitados. Escríbenos a{' '}
+            Mientras la cuenta permanezca vetada, las sesiones y perfiles
+            públicos quedan deshabilitados. Comunícate con el administrador o
+            escríbenos a{' '}
             <span className="font-medium text-slate-900">
               soporte@careconnect.co
             </span>{' '}
-            indicando tu correo registrado para solicitar una revisión.
+            indicando tu correo registrado.
           </p>
         </div>
       </ModalDialog>

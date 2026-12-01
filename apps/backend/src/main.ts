@@ -40,6 +40,7 @@ async function bootstrap() {
     methods: 'GET,HEAD,PUT,PATCH,POST,DELETE,OPTIONS',
     credentials: true,
     allowedHeaders: 'Content-Type,Accept,Authorization',
+    exposedHeaders: ['Content-Disposition', 'Content-Type'],
   });
 
   // Security Headers

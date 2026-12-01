@@ -41,11 +41,14 @@ describe('JwtStrategy', () => {
     expect(usersService.findById).toHaveBeenCalledWith('user-1');
   });
 
-  it('should reject suspended users immediately with 403 (RF07.2.2)', async () => {
+  it('should reject suspended users immediately with 403 and Spanish banned message (RF07.2.2)', async () => {
     usersService.findById.mockResolvedValue({ id: 'user-1', isActive: false });
 
     await expect(strategy.validate(payload)).rejects.toThrow(
       ForbiddenException,
+    );
+    await expect(strategy.validate(payload)).rejects.toThrow(
+      'Tu cuenta está vetada. Por favor, comunícate con el administrador.',
     );
   });
 
